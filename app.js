@@ -7,7 +7,7 @@ function em(e){var m=(e&&e.message)||'';if(/JWT|jwt expired|401|Invalid Refresh 
 function isAuthErr(e){var m=String((e&&(e.message||e.code))||'');return /JWT|401|PGRST30|Invalid Refresh Token/i.test(m)}
 async function sessOk(){try{var s=(await sb.auth.getSession()).data.session;if(!s)return false;if(s.expires_at&&s.expires_at*1000<Date.now()+60000){var r=await sb.auth.refreshSession();return !r.error&&!!r.data.session}return true}catch(e){return false}}
 function opts(a,v,l,sel,blank){return (blank?'<option value="">'+blank+'</option>':'')+a.map(function(x){return '<option value="'+esc(x[v])+'"'+(x[v]==sel?' selected':'')+'>'+esc(typeof l=='function'?l(x):x[l])+'</option>'}).join('')}
-var RL={sales:'موظف مبيعات',collector:'موظف تحصيل',branch_manager:'مدير الفرع',credit_manager:'مسؤول ائتمان',field_agent:'موظف استعلام',system_admin:'المدير العام',lawyer:'محامي تفاوض',collection_rep:'مندوب تحصيل',deputy_manager:'نائب مدير الفرع',hr_officer:'موظفة HR'};
+var RL={sales:'موظف مبيعات',collector:'موظف تحصيل',branch_manager:'مدير الفرع',credit_manager:'مسؤول ائتمان',field_agent:'موظف استعلام',system_admin:'المدير العام',lawyer:'محامي تفاوض',proc_lawyer:'محامي إجراءات',collection_rep:'مندوب تحصيل',deputy_manager:'نائب مدير الفرع',hr_officer:'موظفة HR'};
 var ST={legal:'شؤون قانونية',draft:'مسودة',pending_credit:'بانتظار الائتمان',approved:'معتمد ائتمانيًا',rejected:'مرفوض',active:'ساري',closed:'مغلق'};
 var CT={regular:['منتظم','t0'],due:['مستحق','t1'],late:['متأخر +30','t2'],defaulted:['متعثر +60','t2'],bad:['سيئ +90','t2']};
 var today=(function(){var d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)})();
