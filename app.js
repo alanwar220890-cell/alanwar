@@ -1164,7 +1164,7 @@ async function vInv(){
  var fOnly=role!='system_admin'&&(role=='field_agent'||visitor&&!creator&&!mgr&&!can('inv.credit'));
  var sOnly=role!='system_admin'&&!visitor&&!mgr&&!allInv&&!can('inv.credit');
  var Q=S.invQ=S.invQ||{tab:'act',q:'',b:'',e:'',from:'',to:'',pg:0},PGS=50,TOT=0,CN={};
- var qq=function(){var q=sb.from('investigations').select('*',{count:'exact'});if(fOnly)return q.eq('status','visit');
+ var qq=function(){var q=sb.from('investigations').select('*',{count:'exact'});if(fOnly)return q.eq('status','visit').or('assigned_agent.eq.'+S.me.id+',assigned_agent.is.null');
   if(Q.tab=='act')q=q.in('status',['documents','visit','credit_review']);else if(Q.tab=='done')q=q.in('status',['approved','rejected','cancelled']).eq('source','app');else q=q.in('source',['import','photo']);
   var t=(Q.q||'').replace(/[,()*%\\]/g,' ').trim();if(t){var d=cuDig(t).replace(/\D/g,'');q=q.or('customer_name.ilike.*'+t+'*'+(d.length>=3?',customer_phone.ilike.*'+d+'*,national_id.ilike.*'+d+'*':''))}
   if(Q.b)q=q.eq('branch_id',Q.b);if(Q.e)q=q.eq('created_by',Q.e);if(Q.from)q=q.gte('created_at',Q.from+'T00:00:00+02:00');if(Q.to)q=q.lte('created_at',Q.to+'T23:59:59+02:00');
