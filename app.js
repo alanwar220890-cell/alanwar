@@ -2848,8 +2848,13 @@ async function appHardReload(){try{if(window.caches){var k=await caches.keys();a
  try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister()}))}}catch(e){}
  location.replace(location.pathname+'?r='+Date.now())}
 async function verCheck(){try{if(!APPV||location.protocol!='https:')return;var t=await (await fetch('index.html?nc='+Date.now(),{cache:'no-store'})).text(),m=t.match(/app\.js\?v=(\d+)/);
+ if(m&&m[1]!=APPV&&verAuto(m[1])){try{sessionStorage.setItem('verdone',m[1])}catch(e){}msg('بيحمّل النسخة الجديدة من البرنامج…');return appHardReload()}
  if(m&&m[1]!=APPV&&!$('#verbar')&&VERX!=m[1]){var d=document.createElement('div');d.id='verbar';d.className='alert ok';d.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;z-index:60;display:flex;gap:8px;align-items:center;background:var(--sf);box-shadow:0 4px 18px rgba(0,0,0,.2)';
   d.innerHTML='<span style="flex:1">فيه نسخة جديدة من البرنامج 🎉</span><button class="btn sm am" id="verup">تحديث دلوقتي</button><button class="btn sm" id="verx" aria-label="إخفاء">×</button>';document.body.appendChild(d);$('#verup').onclick=appHardReload;$('#verx').onclick=function(){d.remove();VERX=m[1]}}
  if(m&&m[1]!=APPV){NEWV=m[1];updMark()}}catch(e){}}
 var NEWV=null,VERX=null;function updMark(){var b=$('#updb'),n0=$('#updn');if(b){b.classList.add('am');b.title='فيه نسخة جديدة — دوس للتحديث'}if(n0)n0.hidden=false}
-setTimeout(verCheck,4000);setInterval(verCheck,300000);document.addEventListener('visibilitychange',function(){if(!document.hidden)verCheck()});
+var VLOAD=Date.now(),VHID=0;
+// التحديث التلقائي: لما الموظف يفتح البرنامج أو يرجعله بعد ما كان سايبه، ومش بيكتب في خانة
+function verAuto(nv){var ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);if(typing)return false;var vd=null;try{vd=sessionStorage.getItem('verdone')}catch(e){}if(vd&&vd==nv)return false;
+ return Date.now()-VLOAD<45000||VHID&&Date.now()-VHID>5*60000}
+setTimeout(verCheck,2500);setInterval(verCheck,300000);document.addEventListener('visibilitychange',function(){if(document.hidden){VHID=Date.now()}else{verCheck().then(function(){VHID=0})}});
