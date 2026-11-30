@@ -86,7 +86,16 @@ function decide(pts: number, inc: number | null, obl: number, inst: number | nul
   return { decision, cap: Math.round(cap * 100), maxInst, pd: Math.round(pd * 100), cond };
 }
 
+// سياق الشركة من مركز المعرفة (شخصية المحلل + القواعد المعتمدة + أمثلة من قرارات اللجنة)
+const CCTX: Record<string, { t: number; v: string }> = {};
+async function companyCtx(admin: any, tenant: string) {
+  const c = CCTX[tenant]; if (c && Date.now() - c.t < 60000) return c.v;
+  let v = '';
+  try { const { data } = await admin.rpc('ai_company_ctx', { p_tenant: tenant, p_examples: 12 }); v = String(data || '').slice(0, 9000); } catch (_) { v = ''; }
+  CCTX[tenant] = { t: Date.now(), v }; return v;
+}
 async function llm(prompt: string, admin: any, tenant: string) {
+  const cctx = await companyCtx(admin, tenant);
   const okey = Deno.env.get('OPENAI_API_KEY'), gkey = Deno.env.get('GEMINI_API_KEY');
   if (!okey && !gkey) return { skipped: 'لسه مفيش مفتاح ذكاء اصطناعي' };
   const { data: row } = await admin.from('app_settings').select('value').eq('tenant_id', tenant).eq('key', 'ai_config').maybeSingle();
@@ -99,7 +108,7 @@ async function llm(prompt: string, admin: any, tenant: string) {
   let last = '';
   for (const m of models) {
     for (let t = 0; t < 2; t++) {
-      const body: any = { model: m, messages: [{ role: 'system', content: 'انت محلل ائتمان خبير في شركات البيع بالتقسيط في مصر. رد بـ JSON بس من غير أي كلام قبله أو بعده.' }, { role: 'user', content: prompt }], response_format: { type: 'json_object' } };
+      const body: any = { model: m, messages: [{ role: 'system', content: 'انت محلل ائتمان خبير في شركات البيع بالتقسيط في مصر، وبتشتغل لحساب الشركة دي بالذات وبطريقة تفكيرها.' + (cctx ? '\n\n' + cctx + '\n\nلو الطلب مخالف لقاعدة من قواعد الشركة اذكرها بالاسم في الأسباب أو الشروط.' : '') + ' رد بـ JSON بس من غير أي كلام قبله أو بعده.' }, { role: 'user', content: prompt }], response_format: { type: 'json_object' } };
       if (prov === 'openai') body.max_completion_tokens = 2500; else { body.max_tokens = 2500; body.reasoning_effort = 'low'; }
       const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;

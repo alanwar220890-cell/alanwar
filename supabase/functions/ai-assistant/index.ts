@@ -118,7 +118,10 @@ Deno.serve(async (req) => {
     const ctx = { db, me, perms, actions: [] as any[] };
     const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).filter((m: any) => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').map((m: any) => ({ role: m.role, content: m.content.slice(0, 4000) }));
     if (mode === 'report') hist.push({ role: 'user', content: 'اعمل التقرير التحليلي الأسبوعي دلوقتي. استخدم branch_performance و team_performance للشهر ده والشهر اللي فات و kpi_trend و ops_plans.' });
-    const msgs: any[] = [{ role: 'system', content: sysPrompt(me, perms, br?.name || '', mode) }, ...hist];
+    // سياق الشركة من مركز المعرفة: شخصية المحلل + القواعد المعتمدة + أمثلة من قرارات الائتمان
+    let cctx = '';
+    try { const { data: cx } = await admin.rpc('ai_company_ctx', { p_tenant: me.tenant_id, p_examples: perms.includes('inv.credit') || me.role === 'system_admin' ? 10 : 0 }); cctx = String(cx || '').slice(0, 9000); } catch (_) { /* السياق اختياري */ }
+    const msgs: any[] = [{ role: 'system', content: sysPrompt(me, perms, br?.name || '', mode) + (cctx ? '\n\n' + cctx : '') }, ...hist];
     let pt = 0, ct = 0, reply = '';
     // لو الموديل عليه ضغط أو مش متاح، جرّب موديلات تانية تلقائيًا (مهم في نسخة جوجل المجانية)
     let models: string[] = [cfg.model];
