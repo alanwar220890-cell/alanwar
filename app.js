@@ -1895,10 +1895,10 @@ async function aiChat(){var w=$('#aiv');
  function draw(){var box=$('#aim');box.innerHTML=S.aiMsgs.length?S.aiMsgs.map(function(m,i){return '<div class="aib '+(m.role=='user'?'u':'a')+'">'+(m.role=='user'?esc(m.content).replace(/\n/g,'<br>'):mdLite(m.content))+(m.actions&&m.actions.length?m.actions.map(function(a,j){return aiActCard(a,i,j)}).join(''):'')+'</div>'}).join(''):'<p class="hint">ابدأ بسؤال أو اختار من الاقتراحات تحت.</p>';box.scrollTop=box.scrollHeight}
  async function save(){try{var clean=S.aiMsgs.slice(-40);if(S.aiChatId)await sb.from('ai_chats').update({messages:clean,updated_at:new Date().toISOString()}).eq('id',S.aiChatId);else{var x=await sb.from('ai_chats').insert({tenant_id:S.me.tenant_id,user_id:S.me.id,messages:clean}).select('id').single();if(x.data)S.aiChatId=x.data.id}}catch(e){}}
  async function send(q){q=(q||'').trim();if(!q)return;S.aiMsgs.push({role:'user',content:q});S.aiMsgs.push({role:'assistant',content:'… بيفكر'});draw();$('#aiq').value='';$('#aisend').disabled=true;
-  var x=await sb.functions.invoke('ai-assistant',{body:{messages:S.aiMsgs.slice(0,-1).map(function(m){return {role:m.role,content:m.content}})}}),er=await fnErr(x),d=x.data||{};$('#aisend').disabled=false;S.aiMsgs.pop();
+  var x=await sb.functions.invoke('ai-assistant',{body:{messages:S.aiMsgs.slice(0,-1).map(function(m){return {role:m.role,content:m.role=='assistant'&&m.masked!=null?m.masked:m.content}})}}),er=await fnErr(x),d=x.data||{};$('#aisend').disabled=false;S.aiMsgs.pop();
   if(er||d.error){S.aiMsgs.push({role:'assistant',content:'حصلت مشكلة: '+(er||d.error)})}
   else if(d.setup){S.aiMsgs.push({role:'assistant',content:d.reply+(S.me.role=='system_admin'?'\n\nلحد ما يتربط، تقدر تستخدم «تحليل الأداء وخطط العلاج» و«خطط التحسين» — شغالين من غير OpenAI.':'')});}
-  else S.aiMsgs.push({role:'assistant',content:d.reply,actions:d.actions||[]});
+  else S.aiMsgs.push({role:'assistant',content:d.reply,masked:d.reply_masked!=null?d.reply_masked:null,actions:d.actions||[]});
   draw();save()}
  draw();
  $('#aisend').onclick=function(){send($('#aiq').value)};$('#aiq').onkeydown=function(e){if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send($('#aiq').value)}};
