@@ -5,6 +5,16 @@ import { robustDecide, CLAIMS } from './robust.ts';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const out = (s: number, b: unknown) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const GOV: Record<string, string> = { '01': 'القاهرة', '02': 'الإسكندرية', '03': 'بورسعيد', '04': 'السويس', '11': 'دمياط', '12': 'الدقهلية', '13': 'الشرقية', '14': 'القليوبية', '15': 'كفر الشيخ', '16': 'الغربية', '17': 'المنوفية', '18': 'البحيرة', '19': 'الإسماعيلية', '21': 'الجيزة', '22': 'بني سويف', '23': 'الفيوم', '24': 'المنيا', '25': 'أسيوط', '26': 'سوهاج', '27': 'قنا', '28': 'أسوان', '29': 'الأقصر', '31': 'البحر الأحمر', '32': 'الوادي الجديد', '33': 'مطروح', '34': 'شمال سيناء', '35': 'جنوب سيناء', '88': 'خارج الجمهورية' };
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const SKIPW = new Set(['عبد', 'ابو', 'أبو', 'بنت', 'ابن']);
+function redactText(s: string, names: string[]) {
+  let o = s.replace(/[٠-٩]/g, (d) => String(AR.indexOf(d))).replace(/[23]\d{13}/g, '[رقم قومي]').replace(/(?:\+?20|0)?1[0125]\d{8}/g, '[موبايل]').replace(/0\d{8,9}/g, '[تليفون]');
+  for (const n of names) {
+    o = o.split(n).join('[اسم]');
+    for (const w of n.split(/\s+/)) { if (w.length < 3 || SKIPW.has(w)) continue; o = o.replace(new RegExp('(^|[^\\p{L}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^\\p{L}])', 'gu'), '$1[اسم]'); }
+  }
+  return o;
+}
 const num = (v: any) => (v == null || v === '' || isNaN(+v) ? null : +v);
 
 function nid(n?: string, birth?: string) {
@@ -150,7 +160,11 @@ Deno.serve(async (req) => {
     // رأي الذكاء الاصطناعي (من غير أسماء ولا أرقام قومية ولا تليفونات)
     const f = i.visit_form || {}, strip = (p: any) => { const { name, phones, landline, ...r } = p || {}; return r; };
     const facts = { المرحلة: stage === 'visit' ? 'بعد الزيارة الميدانية' : 'بعد الاستعلام الائتماني (قبل الزيارة)', السن: K.N.age, النوع: K.N.gender, محافظة_الميلاد: K.N.gov, نوع_النشاط: i.occupation_type, الوظيفة: i.job_title, المهنة_في_البطاقة: i.id_data?.buyer?.job || null, الحالة_الاجتماعية_في_البطاقة: i.id_data?.buyer?.marital_status || null, جهة_العمل: i.employer_name, صافي_الدخل: i.net_income, دورية_الدخل: i.income_freq, الدخل_الشهري: K.inc, التزامات_شهرية: K.obl, القسط_المطلوب: K.inst, نسبة_الالتزام: K.dti != null ? Math.round(K.dti * 100) + '%' : null, السكن: i.housing, سنين_الإقامة: i.residence_years, ضامن_أول: i.guarantor1 ? { القرابة: i.guarantor1.relation } : null, ضامن_ثاني: i.guarantor2 ? { القرابة: i.guarantor2.relation } : null, تاريخ_سابق: hist, ...(stage === 'visit' ? { زيارة: { المشتري: strip(f.b), الضامن_الأول: strip(f.g1), الضامن_الثاني: strip(f.g2), السكن_مطابق: i.visit_verified, العمل_مطابق: i.visit_job_verified, تقرير_المستعلم: i.field_notes, نواقص: i.missing_items } } : {}), الفحوص_الآلية: K.C.map((c: any) => (c.ok === false ? '✗ ' : '✓ ') + c.t) };
-    const prompt = `راجع طلب تقسيط ده بدقة وادي رأيك. البيانات:\n${JSON.stringify(facts)}\n\nرجّع JSON بالمفاتيح دي بالظبط (القيم بالعامية المصرية):\n{"income_estimate":{"min":رقم,"avg":رقم,"max":رقم,"note":"متوسط الدخل الشهري المعتاد بالجنيه لنفس الوظيفة/النشاط في مصر حاليًا ومدى منطقية الدخل المكتوب"},"income_plausible":"منطقي|مبالغ فيه|أقل من المعتاد|مش واضح","consistency":["تناقضات أو بيانات محتاجة تأكيد"],"risk_flags":["نقط خطر"],"positives":["نقط قوة"],"verify_next":["حاجات المستعلم أو الائتمان يتأكد منها"],"opinion":"approve|conditional|reject","confidence":رقم من 0 لـ 100,"summary":"ملخص في 3-4 سطور","claims":[{"key":"income|job|employer|residence|housing|obligations|guarantor","prob_true":رقم من 0 لـ 1 (احتمال إن البيان ده حقيقي حسب كل اللي قدامك),"why":"سبب قصير"}]}
+    // خصوصية: شيل أي اسم للعميل/الضامنين/الأقارب وأي موبايل أو رقم قومي من النصوص الحرة قبل الإرسال
+    const nm = [i.customer_name, i.guarantor1?.name, i.guarantor2?.name, f.b?.name, f.g1?.name, f.g2?.name, ...((f.rel || []).map((r: any) => r?.name))].filter((x: any) => x && String(x).trim().length >= 3).map((x: any) => String(x).trim());
+    const red = (v: any): any => Array.isArray(v) ? v.map(red) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !/phone|national_id|landline|^name$/i.test(k)).map(([k, x]) => [k, red(x)])) : typeof v === 'string' ? redactText(v, nm) : v;
+    const safeFacts = red(facts);
+    const prompt = `راجع طلب تقسيط ده بدقة وادي رأيك. البيانات:\n${JSON.stringify(safeFacts)}\n\nرجّع JSON بالمفاتيح دي بالظبط (القيم بالعامية المصرية):\n{"income_estimate":{"min":رقم,"avg":رقم,"max":رقم,"note":"متوسط الدخل الشهري المعتاد بالجنيه لنفس الوظيفة/النشاط في مصر حاليًا ومدى منطقية الدخل المكتوب"},"income_plausible":"منطقي|مبالغ فيه|أقل من المعتاد|مش واضح","consistency":["تناقضات أو بيانات محتاجة تأكيد"],"risk_flags":["نقط خطر"],"positives":["نقط قوة"],"verify_next":["حاجات المستعلم أو الائتمان يتأكد منها"],"opinion":"approve|conditional|reject","confidence":رقم من 0 لـ 100,"summary":"ملخص في 3-4 سطور","claims":[{"key":"income|job|employer|residence|housing|obligations|guarantor","prob_true":رقم من 0 لـ 1 (احتمال إن البيان ده حقيقي حسب كل اللي قدامك),"why":"سبب قصير"}]}
 لازم تحط claims للمفاتيح السبعة كلها.`;
     // رأيين مستقلين: محلل عادي + محلل متشكك. الاختلاف بينهم بيدخل كعدم يقين في السيناريوهات
     const skeptic = prompt.replace('راجع طلب تقسيط ده بدقة وادي رأيك.', 'انت محلل ائتمان متشكك جدًا ودورك تكتشف أي بيان ممكن يكون مش حقيقي. راجع طلب تقسيط ده.');

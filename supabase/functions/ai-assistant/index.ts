@@ -16,6 +16,38 @@ function period(p?: string) {
   return [`${t.slice(0, 7)}-01`, t];
 }
 
+// ===== خصوصية العملاء: أسماء العملاء بتتبدل برموز (عميل-1، عميل-2…) قبل ما تروح للذكاء الاصطناعي،
+// والأرقام القومية والموبايلات بتتشال من أي نص. الرد بيرجع بالأسماء الحقيقية على السيرفر بس.
+const AR = '٠١٢٣٤٥٦٧٨٩';
+function scrub(s: string) {
+  return s.replace(/[٠-٩]/g, (d) => String(AR.indexOf(d)))
+    .replace(/[23]\d{13}/g, '[رقم قومي]')
+    .replace(/(?:\+?20|0)?1[0125]\d{8}/g, '[موبايل]')
+    .replace(/0\d{8,9}/g, '[تليفون]');
+}
+function mkPriv() {
+  const n2t = new Map<string, string>(), t2n = new Map<string, string>(); let i = 0;
+  const tok = (name: unknown) => { const s = String(name || '').trim(); if (!s) return s; const e = n2t.get(s); if (e) return e; const t = `عميل-${++i}`; n2t.set(s, t); t2n.set(t, s); return t; };
+  const maskText = (s: string) => { let o = scrub(s); for (const [n, t] of n2t) if (n.length >= 6) o = o.split(n).join(t); return o; };
+  const unmask = (s: string) => (s ? s.replace(/عميل-\d+/g, (m) => t2n.get(m) ?? m) : s);
+  return { tok, maskText, unmask };
+}
+const CUST_TOOLS = new Set(['search_customers', 'customer_details', 'late_customers', 'my_followups', 'my_leads', 'investigations']);
+function privWalk(v: any, p: ReturnType<typeof mkPriv>, names: boolean): any {
+  if (Array.isArray(v)) return v.map((x) => privWalk(x, p, names));
+  if (v && typeof v === 'object') {
+    const o: any = {};
+    for (const k of Object.keys(v)) {
+      const x = v[k];
+      if (names && (k === 'full_name' || k === 'customer_name' || k === 'name') && typeof x === 'string') o[k] = p.tok(x);
+      else if (k === 'phone' || k === 'national_id' || k === 'customer_phone') o[k] = x ? 'مخفي' : x;
+      else o[k] = privWalk(x, p, names);
+    }
+    return o;
+  }
+  return typeof v === 'string' ? p.maskText(v) : v;
+}
+
 type Tool = { perms: string[] | null; spec: any; run: (a: any, ctx: any) => Promise<unknown> };
 const T: Record<string, Tool> = {
   my_performance: { perms: null, spec: { description: 'مؤشرات أداء الموظف الحالي (مبيعات، تحصيل، متابعات، مهام، حضور)', parameters: { type: 'object', properties: { period: { type: 'string', enum: ['this_month', 'last_month', 'this_year'] } } } },
@@ -72,6 +104,7 @@ function sysPrompt(me: any, perms: string[], branch: string, mode: string) {
 المستخدم: ${me.full_name} — ${RL[me.role] || me.role}${branch ? ' — ' + branch : ''}. النهارده ${cairoToday()}.
 ${gm ? 'ده المدير العام: عنده كل الصلاحيات وكل الفروع.' : 'ساعده في حدود وظيفته وصلاحياته بس: ' + perms.join(', ') + '. لو طلب حاجة بره صلاحياته قوله بلطف إنها مش متاحة له.'}
 قواعد:
+- أسماء العملاء بتوصلك كرموز زي «عميل-3» علشان الخصوصية: استخدم الرمز زي ما هو في ردك (البرنامج بيبدّله بالاسم الحقيقي للموظف)، ولو محتاج تبحث عن نفس العميل ابعت الرمز.
 - أي رقم أو اسم لازم يكون جاي من الأدوات. متألفش أرقام. لو البيانات مش كفاية قول كده.
 - قرارات الائتمان والجزاءات والفصل قرارات بشرية: انت بترشّح وبتشرح الأسباب بس.
 - لو هتقترح تنفيذ (مهمة/متابعة/رسالة) استخدم أدوات propose_* — هتظهر للموظف يأكدها، ومتقولش إنها اتنفذت.
@@ -115,8 +148,9 @@ Deno.serve(async (req) => {
     const allowed = Object.entries(T).filter(([n, t]) => me.role === 'system_admin' || !t.perms || t.perms.some((p) => perms.includes(p)))
       .filter(([n]) => mode === 'chat' || !['propose_followup', 'propose_lead_update', 'propose_whatsapp'].includes(n));
     const tools = allowed.map(([name, t]) => ({ type: 'function', function: { name, ...t.spec } }));
+    const priv = mkPriv();
     const ctx = { db, me, perms, actions: [] as any[] };
-    const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).filter((m: any) => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').map((m: any) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+    const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).filter((m: any) => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').map((m: any) => ({ role: m.role, content: scrub(m.content.slice(0, 4000)) }));
     if (mode === 'report') hist.push({ role: 'user', content: 'اعمل التقرير التحليلي الأسبوعي دلوقتي. استخدم branch_performance و team_performance للشهر ده والشهر اللي فات و kpi_trend و ops_plans.' });
     // سياق الشركة من مركز المعرفة: شخصية المحلل + القواعد المعتمدة + أمثلة من قرارات الائتمان
     let cctx = '';
@@ -166,12 +200,14 @@ Deno.serve(async (req) => {
       for (const tc of msg.tool_calls) {
         const t = allowed.find(([n]) => n === tc.function.name);
         let res: unknown;
-        try { res = t ? await t[1].run(JSON.parse(tc.function.arguments || '{}'), ctx) : { error: 'أداة غير متاحة' }; } catch (e) { res = { error: String(e) }; }
+        try { res = t ? await t[1].run(JSON.parse(priv.unmask(tc.function.arguments || '{}')), ctx) : { error: 'أداة غير متاحة' }; } catch (e) { res = { error: String(e) }; }
+        res = privWalk(res, priv, CUST_TOOLS.has(tc.function.name));
         msgs.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(res).slice(0, 60000) });
       }
     }
     await admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: provider + ':' + cfg.model, prompt_tokens: pt, completion_tokens: ct });
-    return out(200, { reply: reply || 'مقدرتش أكمل الطلب ده، جرب تسأل بشكل تاني.', actions: ctx.actions, usage: { prompt: pt, completion: ct }, provider });
+    const masked = reply || 'مقدرتش أكمل الطلب ده، جرب تسأل بشكل تاني.';
+    return out(200, { reply: priv.unmask(masked), reply_masked: masked, actions: ctx.actions, usage: { prompt: pt, completion: ct }, provider });
   } catch (e) {
     return out(200, { error: String(e) });
   }
