@@ -1933,12 +1933,131 @@ async function pRisk(){var w=$('#portv'),ed=can('risk.manage'),r=await sb.rpc('r
  if(ed)$('#rgsv').onclick=async function(){var gs=G.map(function(g){var o={grade:g.grade};['label','min_down_pct','max_months','rate_add'].forEach(function(k){var el=w.querySelector('[data-rg="'+g.grade+'"][data-rk="'+k+'"]');o[k]=k=='label'?el.value:(function(x){x=cuDig(x).replace(/[٫,]/g,'.').replace(/[^0-9.\-]/g,'');return x===''?null:+x})(el.value)});return o});
   for(var i=0;i<gs.length;i++){if(gs[i].min_down_pct==null||gs[i].max_months==null||gs[i].rate_add==null||isNaN(gs[i].min_down_pct)||isNaN(gs[i].max_months)||isNaN(gs[i].rate_add))return msg('اكتب كل الأرقام في الدرجة '+gs[i].grade,1)}
   this.disabled=true;var x=await sb.rpc('risk_cfg_save',{p:{grades:gs,enforce:$('#rgen').checked}});this.disabled=false;if(x.error)return msg(em(x.error),1);msg('تم الحفظ');pRisk()}}
+/* ===== الصوت: كلام ← نص (مايك)، ونص ← كلام (قراءة الردود) ===== */
+var VC={rec:null,auto:(function(){try{return localStorage.getItem('vc_auto')==='1'}catch(e){return false}})()};
+function vcCan(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
+function vcTtsCan(){return 'speechSynthesis' in window}
+function vcMicBtn(id){return vcCan()?'<button type="button" class="btn" id="'+id+'" title="اتكلم بدل ما تكتب">🎤</button>':''}
+function vcAutoTxt(){return VC.auto?'🔊 قراءة الردود بصوت: شغالة':'🔇 قراءة الردود بصوت: مقفولة'}
+function vcBar(){return vcTtsCan()?'<div class="pay" style="justify-content:flex-start;margin-top:6px"><button type="button" class="btn sm" data-vcauto="1">'+vcAutoTxt()+'</button><button type="button" class="btn sm" data-hush="1">⏹ وقّف الصوت</button></div>':''}
+function vcListen(btn,inp,done){if(VC.rec){try{VC.rec.stop()}catch(e){}return}
+ var R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return msg('المتصفح ده مش بيدعم الكلام بالصوت. جرّب Chrome',1);vcHush();
+ var r=new R();r.lang='ar-EG';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;var base=(inp.value||'').trim(),fin='';VC.rec=r;btn.classList.add('am');btn.textContent='⏺ بيسمعك…';
+ r.onresult=function(e){var it='';for(var i=e.resultIndex;i<e.results.length;i++){var t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t+' ';else it+=t}inp.value=(base?base+' ':'')+fin+it};
+ r.onerror=function(e){if(e.error=='not-allowed'||e.error=='service-not-allowed')msg('اسمح للبرنامج يستخدم المايك من إعدادات المتصفح',1);else if(e.error!='no-speech'&&e.error!='aborted')msg('مشكلة في التعرف على الصوت: '+e.error,1)};
+ r.onend=function(){VC.rec=null;btn.classList.remove('am');btn.textContent='🎤';var t=(inp.value||'').trim();if(fin.trim()&&done)done(t)};
+ try{r.start()}catch(e){VC.rec=null;btn.classList.remove('am');btn.textContent='🎤'}}
+function vcClean(t){return String(t||'').replace(/```[\s\S]*?```/g,' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[#*_`>|]/g,' ').replace(/-{3,}/g,' ').replace(/🔊/g,'').replace(/[ \t]+/g,' ').trim()}
+function vcVoice(){var V=[];try{V=speechSynthesis.getVoices()||[]}catch(e){}return V.filter(function(v){return /ar[-_]EG/i.test(v.lang)})[0]||V.filter(function(v){return /^ar/i.test(v.lang)})[0]||null}
+function vcSay(t){if(!vcTtsCan())return;vcHush();var txt=vcClean(t);if(!txt)return;var v=vcVoice(),P=txt.match(/[^.!؟?\n،]{1,180}[.!؟?\n،]?/g)||[txt];
+ P.forEach(function(p){p=p.trim();if(!p)return;var u=new SpeechSynthesisUtterance(p);u.lang=v?v.lang:'ar-EG';if(v)u.voice=v;u.rate=1;speechSynthesis.speak(u)})}
+function vcHush(){try{if(vcTtsCan())speechSynthesis.cancel()}catch(e){}}
+try{if(vcTtsCan()){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){}}}catch(e){}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-vcauto],[data-saysel],[data-hush]');if(!b)return;
+ if(b.hasAttribute('data-vcauto')){VC.auto=!VC.auto;try{localStorage.setItem('vc_auto',VC.auto?'1':'0')}catch(x){}document.querySelectorAll('[data-vcauto]').forEach(function(z){z.textContent=vcAutoTxt()});if(!VC.auto)vcHush();return}
+ if(b.hasAttribute('data-hush'))return vcHush();
+ var el=document.querySelector(b.getAttribute('data-saysel'));if(el)vcSay(el.innerText)});
+
+/* ===== مكالمة صوتية حية مع Gemini Live ===== */
+var LV=null;
+function b64ToBytes(b){var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+function bytesToB64(u){var s='';for(var i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+async function liveStart(opt,ui){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket)throw new Error('المتصفح ده مش بيدعم المكالمات الصوتية');
+ var AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('المتصفح ده مش بيدعم الصوت');
+ var inCtx=new AC(),outCtx=new AC();try{await inCtx.resume();await outCtx.resume()}catch(e){}
+ var stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){inCtx.close();outCtx.close();throw new Error('اسمح للبرنامج يستخدم المايك علشان المكالمة تشتغل')}
+ ui.status('⏳ بيجهز المكالمة…');
+ var x=await sb.functions.invoke('ai-train',{body:{action:'live_token',mode:opt.mode,role:opt.role,topic:opt.topic,voice:opt.voice}}),er=await fnErr(x),d=x.data||{};
+ if(er||d.error||!d.token){stream.getTracks().forEach(function(t){t.stop()});inCtx.close();outCtx.close();throw new Error(er||d.error||'معرفتش أبدأ المكالمة')}
+ var L={stream:stream,inCtx:inCtx,outCtx:outCtx,tr:[],cur:{user:'',assistant:''},closed:false,playAt:0,srcs:[],started:Date.now()};LV=L;
+ var ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(d.token));L.ws=ws;
+ function flush(r){if(L.cur[r].trim()){L.tr.push({role:r,content:L.cur[r].trim()});ui.line(r,L.cur[r].trim(),true)}L.cur[r]=''}
+ L.flush=function(){flush('user');flush('assistant')};
+ function stopPlay(){L.srcs.forEach(function(s){try{s.stop()}catch(e){}});L.srcs=[];L.playAt=0}L.stopPlay=stopPlay;
+ function play(b64,mt){var r=+((/rate=(\d+)/.exec(mt||'')||[])[1]||24000),u=b64ToBytes(b64),n=Math.floor(u.byteLength/2),dv=new DataView(u.buffer,u.byteOffset,n*2),f=new Float32Array(n);
+  for(var i=0;i<n;i++)f[i]=dv.getInt16(i*2,true)/32768;
+  var buf=outCtx.createBuffer(1,n,r);buf.getChannelData(0).set(f);var s=outCtx.createBufferSource();s.buffer=buf;s.connect(outCtx.destination);
+  var t=Math.max(outCtx.currentTime+0.04,L.playAt);s.start(t);L.playAt=t+buf.duration;L.srcs.push(s);s.onended=function(){L.srcs=L.srcs.filter(function(z){return z!==s})}}
+ function mic(){var src=inCtx.createMediaStreamSource(stream),proc=inCtx.createScriptProcessor(4096,1,1),rate=inCtx.sampleRate,g=inCtx.createGain();g.gain.value=0;
+  proc.onaudioprocess=function(e){if(ws.readyState!==1)return;var a=e.inputBuffer.getChannelData(0),ratio=rate/16000,n=Math.floor(a.length/ratio),o=new DataView(new ArrayBuffer(n*2));
+   for(var i=0;i<n;i++){var v=Math.max(-1,Math.min(1,a[Math.floor(i*ratio)]));o.setInt16(i*2,v<0?v*0x8000:v*0x7fff,true)}
+   ws.send(JSON.stringify({realtimeInput:{audio:{data:bytesToB64(new Uint8Array(o.buffer)),mimeType:'audio/pcm;rate=16000'}}}))};
+  src.connect(proc);proc.connect(g);g.connect(inCtx.destination);L.proc=proc;L.src=src}
+ ws.onopen=function(){ws.send(JSON.stringify({setup:d.setup}));ui.status('⏳ بيتصل…')};
+ ws.onmessage=async function(ev){var raw=typeof ev.data=='string'?ev.data:(ev.data&&ev.data.text?await ev.data.text():'');var m;try{m=JSON.parse(raw)}catch(e){return}
+  if(m.setupComplete){ui.status('🟢 المكالمة شغالة — اتكلم عادي');mic();ws.send(JSON.stringify({clientContent:{turns:[{role:'user',parts:[{text:opt.mode=='exam'?'ابدأ الامتحان':'ابدأ المكالمة'}]}],turnComplete:true}}));return}
+  if(m.goAway){ui.status('⚠️ المكالمة قربت تخلص من عند جوجل')}
+  var sc=m.serverContent;if(!sc)return;
+  if(sc.interrupted)stopPlay();
+  if(sc.inputTranscription&&sc.inputTranscription.text){if(L.cur.assistant)flush('assistant');L.cur.user+=sc.inputTranscription.text;ui.line('user',L.cur.user,false)}
+  if(sc.outputTranscription&&sc.outputTranscription.text){if(L.cur.user)flush('user');L.cur.assistant+=sc.outputTranscription.text;ui.line('assistant',L.cur.assistant,false)}
+  ((sc.modelTurn&&sc.modelTurn.parts)||[]).forEach(function(p){if(p.inlineData&&/audio/.test(p.inlineData.mimeType||''))play(p.inlineData.data,p.inlineData.mimeType)});
+  if(sc.turnComplete)flush('assistant')};
+ ws.onerror=function(){ui.status('⚠️ حصلت مشكلة في الاتصال')};
+ ws.onclose=function(e){if(!L.closed){ui.status('المكالمة اتقفلت'+(e.reason?' ('+e.reason+')':''));ui.closed&&ui.closed()}};
+ return L}
+function liveStop(){var L=LV;if(!L)return [];L.closed=true;try{L.flush()}catch(e){}try{L.proc&&L.proc.disconnect();L.src&&L.src.disconnect()}catch(e){}
+ try{L.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}try{L.stopPlay()}catch(e){}try{L.ws&&L.ws.close()}catch(e){}try{L.inCtx.close();L.outCtx.close()}catch(e){}LV=null;return L.tr}
+
+/* ===== التدريب: امتحان + مكالمة حية + النتايج ===== */
+var TRV={Puck:'صوت رجالي (Puck)',Charon:'صوت رجالي هادي (Charon)',Fenrir:'صوت رجالي حاد (Fenrir)',Kore:'صوت ستاتي (Kore)',Aoede:'صوت ستاتي ناعم (Aoede)'};
+function trScore(s){if(s==null)return '—';var c=s>=80?'var(--gn)':s>=60?'#d99a00':'var(--am)';return '<b style="color:'+c+'">'+Math.round(s)+'</b><span class="hint">/100</span>'}
+function trExtra(T,mgr){var ex=T.ex,lv=T.lv,h='';
+ h+='<div class="card"><h3 style="margin-top:0">📞 مكالمة صوتية حية</h3><p class="hint">بتكلّم الذكاء الاصطناعي بصوتك ويرد عليك بصوت طبيعي، زي مكالمة بالظبط. تقدر تقاطعه. ولما تخلّص اضغط «إنهاء وتقييم» وهتاخد درجتك.</p>'+
+  (lv&&lv.on?'<div class="alert" id="lvst">'+esc(lv.st||'')+'</div><div class="aim" id="lvtr"></div><div class="pay"><button class="btn am" id="lvend">⏹ إنهاء وتقييم</button><button class="btn sm" id="lvcx">إلغاء من غير تقييم</button></div>':
+  '<div class="f"><div><label for="lvm">النوع</label><select id="lvm"><option value="roleplay">محاكاة: '+(T.role=='branch_manager'?'موقف في الفرع':'عميل حقيقي')+'</option><option value="exam"'+(T.lvm=='exam'?' selected':'')+'>امتحان شفوي (5 أسئلة)</option></select></div><div><label for="lvv">صوت الذكاء الاصطناعي</label><select id="lvv">'+Object.keys(TRV).map(function(k){return '<option value="'+k+'"'+(T.lvv==k?' selected':'')+'>'+TRV[k]+'</option>'}).join('')+'</select></div></div><div class="pay"><button class="btn am" id="lvgo">📞 ابدأ المكالمة</button></div><p class="hint">محتاج سماعة أو مكان هادي. صوتك بيتبعت لجوجل علشان المكالمة تشتغل، فمتذكرش أسماء أو أرقام عملاء حقيقيين.</p>')+'</div>';
+ h+='<div class="card"><h3 style="margin-top:0">📝 امتحان بالأسئلة</h3>'+
+  (ex&&ex.qs&&!ex.res?'<p class="hint">سؤال '+(ex.i+1)+' من '+ex.qs.length+'</p><div class="aib a" style="max-width:100%" id="exq">'+esc(ex.qs[ex.i].q)+'</div><div class="pay" style="justify-content:flex-start">'+(vcTtsCan()?'<button class="btn sm" data-saysel="#exq">🔊 اسمع السؤال</button>':'')+'</div><div style="display:flex;gap:8px"><textarea id="exa" rows="3" style="flex:1" placeholder="اكتب إجابتك أو اضغط 🎤 واتكلم">'+esc(ex.ans[ex.i]||'')+'</textarea>'+vcMicBtn('exmic')+'</div><div class="pay">'+(ex.i>0?'<button class="btn sm" id="exprev">السابق</button>':'')+(ex.i<ex.qs.length-1?'<button class="btn am" id="exnext">التالي</button>':'<button class="btn am" id="exfin">✅ إنهاء وتصحيح</button>')+'<button class="btn sm" id="excx">إلغاء</button></div>':
+  ex&&ex.res?'<div style="font-size:1.6em;text-align:center">'+trScore(ex.res.score)+'</div>'+(ex.res.items||[]).map(function(it,i){return '<div class="adv '+(it.score>=7?'ok':it.score>=4?'mid':'high')+'"><b>سؤال '+(i+1)+': '+esc((ex.res.questions[i]||{}).q||'')+'</b><div class="hint">إجابتك: '+esc(ex.res.answers[i]||'(مجاوبتش)')+'</div><div>'+it.score+'/10 — '+esc(it.feedback)+'</div>'+(it.better?'<div class="hint">الأحسن: '+esc(it.better)+'</div>':'')+'</div>'}).join('')+
+   '<div class="aib a" style="max-width:100%" id="exres"><b>نقط القوة:</b> '+esc(ex.res.strengths)+'<br><b>محتاج تحسّن:</b> '+esc(ex.res.improve)+'<br><b>ركّز على:</b> '+esc(ex.res.tip)+'</div><div class="pay">'+(vcTtsCan()?'<button class="btn sm" data-saysel="#exres">🔊 اسمع التقييم</button>':'')+'<button class="btn" id="exnew">امتحان جديد</button></div>':
+  '<p class="hint">الذكاء الاصطناعي بيسألك 5 أسئلة عملية من المنهج. بتجاوب كتابة أو بصوتك، وبعدين بيصححلك ويديك درجة من 100.</p><div class="pay"><button class="btn am" id="exgo">📝 ابدأ امتحان</button></div>')+'</div>';
+ h+='<div class="card"><div class="row"><h3 style="margin:0">📊 '+(mgr?'نتايج التدريب':'نتايجي')+'</h3><button class="btn sm" id="trrep">'+(T.rep?'إخفاء':'عرض')+'</button></div><div id="trrepb"></div></div>';
+ return h}
+async function trRep(T,mgr){var b=$('#trrepb');if(!b||!T.rep)return;b.innerHTML='<p class="hint">جارٍ التحميل…</p>';
+ var m0=today.slice(0,7)+'-01',mine=await sb.from('train_results').select('kind,mode,topic,score,created_at').eq('user_id',S.me.id).not('score','is',null).order('created_at',{ascending:false}).limit(15),K={exam:'امتحان',roleplay:'محاكاة كتابة',live:'مكالمة حية'},h='';
+ var M=mine.data||[];h+='<h4>نتايجي (آخر '+M.length+')</h4>'+(M.length?'<div class="wrap"><table><tr><th>التاريخ</th><th>النوع</th><th>الموضوع</th><th>الدرجة</th></tr>'+M.map(function(r){return '<tr><td>'+fd(ldate(r.created_at))+'</td><td>'+(K[r.kind]||r.kind)+(r.mode=='exam'&&r.kind=='live'?' (امتحان)':'')+'</td><td>'+esc(r.topic||'—')+'</td><td>'+trScore(+r.score)+'</td></tr>'}).join('')+'</table></div>':'<p class="hint">لسه مفيش نتايج.</p>');
+ if(mgr){var x=await sb.rpc('train_report',{p_from:T.rpf||m0,p_to:today});var R=x.data||[];
+  h+='<h4>الفريق</h4><div class="f"><div><label for="trpf">من</label><input type="date" id="trpf" value="'+(T.rpf||m0)+'" max="'+today+'"></div></div>'+(x.error?'<div class="alert bad">'+esc(em(x.error))+'</div>':'<div class="wrap"><table><tr><th>الموظف</th><th>الفرع</th><th>مرات التدريب</th><th>امتحانات</th><th>محاكاة</th><th>المتوسط</th><th>أول درجة</th><th>آخر درجة</th><th>التطور</th><th>آخر مرة</th></tr>'+
+   R.map(function(r){var dlt=r.first_score!=null&&r.last_score!=null&&r.n>1?Math.round(r.last_score-r.first_score):null;return '<tr'+(r.n?'':' style="opacity:.55"')+'><td><b>'+esc(r.full_name)+'</b><div class="hint">'+esc(RL[r.role]||r.role)+'</div></td><td>'+esc(r.branch||'')+'</td><td>'+r.n+'</td><td>'+r.n_exam+'</td><td>'+r.n_play+'</td><td>'+(r.avg_score!=null?trScore(+r.avg_score):'—')+'</td><td>'+(r.first_score!=null?Math.round(r.first_score):'—')+'</td><td>'+(r.last_score!=null?Math.round(r.last_score):'—')+'</td><td>'+(dlt==null?'—':'<b style="color:'+(dlt>=0?'var(--gn)':'var(--am)')+'">'+(dlt>0?'+':'')+dlt+'</b>')+'</td><td>'+(r.last_at?fd(ldate(r.last_at)):'لسه متدربش')+'</td></tr>'}).join('')+'</table></div>')}
+ b.innerHTML=h;var pf=$('#trpf');if(pf)pf.onchange=function(){T.rpf=this.value;trRep(T,mgr)}}
+
+function lvDraw(T){var b=$('#lvtr');if(!b||!T.lv)return;b.innerHTML=(T.lv.lines||[]).map(function(l){return '<div class="aib '+(l.role=='user'?'u':'a')+'"><b>'+(l.role=='user'?'انت':(T.lvm=='exam'?'الممتحن':'الطرف التاني'))+':</b> '+esc(l.text)+'</div>'}).join('')||'<p class="hint">الكلام هيظهر هنا وانت بتتكلم.</p>';b.scrollTop=b.scrollHeight}
+async function trInvoke(body){var x=await sb.functions.invoke('ai-train',{body:body}),er=await fnErr(x),d=x.data||{};if(er||d.error){msg(er||d.error,1);return null}return d}
+async function trLiveEnd(T,evaluate){clearInterval(T.lvChk);var tr=liveStop(),mode=T.lvm;T.lv=null;
+ if(!evaluate){if($('#aiv'))aiTrain();return}
+ if(!tr.some(function(m){return m.role=='user'})){aiTrain();return msg('المكالمة خلصت من غير ما تتكلم، فمفيش تقييم',1)}
+ aiTrain();var st=$('#trst');if(st)st.textContent='⏳ بيقيّم المكالمة…';
+ var d=await trInvoke({action:'evaluate',mode:mode,source:'live',role:T.role,topic:($('#trt')||{}).value||'',messages:tr});if(st)st.textContent='';
+ if(d){T.out=d.reply;T.chat=[];aiTrain();if(VC.auto)vcSay(d.reply);var o=$('#trout');if(o)o.scrollIntoView({behavior:'smooth',block:'start'})}}
+async function trClick(T,t){var id=t.id,ex=T.ex,sv=function(){if(ex&&$('#exa'))ex.ans[ex.i]=$('#exa').value};
+ if(id=='trmic'){vcListen(t,$('#trm'),function(){var b=$('#trs');if(b)b.click()});return true}
+ if(id=='exmic'){vcListen(t,$('#exa'));return true}
+ if(id=='trrep'){T.rep=!T.rep;aiTrain();return true}
+ if(id=='exgo'||id=='exnew'){if(id=='exnew'){T.ex=null;aiTrain();return true}t.disabled=true;$('#trst').textContent='⏳ بيجهز الأسئلة…';var d=await trInvoke({action:'exam_start',role:T.role,topic:($('#trt')||{}).value||'',voice:vcCan()});t.disabled=false;$('#trst').textContent='';
+  if(d){T.ex={id:d.id,qs:d.questions,i:0,ans:[]};aiTrain();if(VC.auto)vcSay(d.questions[0].q)}return true}
+ if(id=='exnext'||id=='exprev'){sv();ex.i+=id=='exnext'?1:-1;aiTrain();if(VC.auto&&id=='exnext')vcSay(ex.qs[ex.i].q);return true}
+ if(id=='excx'){if(confirm('تلغي الامتحان؟')){T.ex=null;aiTrain()}return true}
+ if(id=='exfin'){sv();var emp=ex.qs.filter(function(q,i){return !(ex.ans[i]||'').trim()}).length;if(emp&&!confirm('فيه '+emp+' سؤال من غير إجابة، وهياخدوا صفر. تكمل التصحيح؟'))return true;
+  t.disabled=true;$('#trst').textContent='⏳ بيصحح…';var g=await trInvoke({action:'exam_grade',id:ex.id,role:T.role,answers:ex.ans});t.disabled=false;$('#trst').textContent='';
+  if(g){ex.res=g;aiTrain();if(VC.auto)vcSay('درجتك '+g.score+' من 100. '+g.strengths+'. '+g.improve)}return true}
+ if(id=='lvgo'){T.lvm=$('#lvm').value;T.lvv=$('#lvv').value;vcHush();T.lv={on:true,st:'⏳ بيجهز…',lines:[]};aiTrain();
+  var ui={status:function(s){if(!T.lv)return;T.lv.st=s;var e=$('#lvst');if(e)e.textContent=s},
+   line:function(role,text,fin){if(!T.lv)return;var L=T.lv.lines,last=L[L.length-1];if(last&&last.role==role&&!last.fin){last.text=text;last.fin=fin}else L.push({role:role,text:text,fin:fin});lvDraw(T)},
+   closed:function(){if(T.lv)trLiveEnd(T,true)}};
+  try{await liveStart({mode:T.lvm,role:T.role,topic:($('#trt')||{}).value||'',voice:T.lvv},ui);
+   T.lvChk=setInterval(function(){if(LV&&!document.getElementById('lvst')){trLiveEnd(T,false)}if(LV&&Date.now()-LV.started>20*60000){msg('المكالمة وصلت 20 دقيقة وهتتقفل',1);trLiveEnd(T,true)}},3000)}
+  catch(e){T.lv=null;aiTrain();msg(e.message||String(e),1)}return true}
+ if(id=='lvend'){t.disabled=true;await trLiveEnd(T,true);return true}
+ if(id=='lvcx'){await trLiveEnd(T,false);return true}
+ return false}
+
 async function vAI(){
  var v=$('#v'),T=[];if(can('ai.dec')&&canAny(['ai.view','inv.view','inv.credit','con.create','coll.view','tgt.edit','tgt.view']))T.push(['dec','محرك القرار']);if(can('ai.chat'))T.push(['chat','المساعد']);if(can('ai.me'))T.push(['me','أدائي']);if(can('ai.perf'))T.push(['perf','تحليل الأداء وخطط العلاج']);if(can('ai.ops'))T.push(['ops','خطط التحسين (OR-Tools)']);if(can('ai.train')||can('hr.manage'))T.push(['train','تدريب الموظفين']);if(S.me.role=='system_admin')T.push(['set','الإعدادات والربط']);
  if(!T.length){v.innerHTML='<div class="card hint">مفيش بنود من المساعد الذكي مفعّلة ليك. كلّم المدير العام.</div>';return}
  if(!T.some(function(t){return t[0]==S.aiTab}))S.aiTab=T[0][0];
  v.innerHTML='<style>.aim{max-height:58vh;overflow:auto;padding:4px}.aib{padding:10px 12px;border-radius:12px;margin:8px 0;max-width:92%;line-height:1.8}.aib.u{background:var(--nv);color:#fff;margin-right:auto;margin-left:0}.aib.a{background:rgba(127,127,127,.09);border:1px solid var(--ln)}.aib ul{margin:4px 0;padding-right:18px}.aib h3,.aib h4{margin:8px 0 4px}.aact{border:1px dashed var(--am);border-radius:10px;padding:8px 10px;margin:6px 0}.adv{border-right:4px solid var(--ln);padding:8px 12px;margin:8px 0;background:var(--sf);border-radius:8px}.adv.high{border-color:var(--am)}.adv.mid{border-color:#d99a00}.adv.ok{border-color:var(--gn)}</style><div class="hseg">'+T.map(function(t){return '<button class="btn'+(S.aiTab==t[0]?' am':'')+'" data-ait="'+t[0]+'">'+t[1]+'</button>'}).join('')+'</div><div id="aiv"><p class="hint">جارٍ التحميل…</p></div>';
- v.onclick=function(e){var b=e.target.closest('button');if(b&&b.getAttribute('data-ait')){S.aiTab=b.getAttribute('data-ait');vAI()}};
+ v.onclick=function(e){var b=e.target.closest('button');if(b&&b.getAttribute('data-ait')){if(LV)liveStop();vcHush();S.aiTab=b.getAttribute('data-ait');vAI()}};
  return ({dec:aiDec,chat:aiChat,me:aiMe,perf:aiPerf,ops:aiOps,train:aiTrain,set:aiSet})[S.aiTab]()}
 /* ===== تدريب الموظفين: الذكاء الاصطناعي بيدرّب الموظف على منهج أفضل موظف في نفس الوظيفة ===== */
 var TRR={sales:'موظف مبيعات',collector:'موظف تحصيل',branch_manager:'مدير فرع'};
@@ -1947,20 +2066,22 @@ async function aiTrain(){var w=$('#aiv'),ed=S.me.role=='system_admin'||can('hr.m
  var PB=ed?((await sb.rpc('train_pb_get')).data||{}):{},pb=PB[T.role]||{};
  var rp=ed?'<div><label for="trr">الوظيفة</label><select id="trr">'+Object.keys(TRR).map(function(k){return '<option value="'+k+'"'+(k==T.role?' selected':'')+'>'+TRR[k]+'</option>'}).join('')+'</select></div>':'';
  w.innerHTML='<div class="card"><h2>🎓 تدريب الموظفين</h2><p class="hint">الذكاء الاصطناعي بيدرّبك على نفس طريقة شغل أفضل '+TRR[T.role]+' في الشركة: درس يومي، ومحاكاة لعميل حقيقي، وتقييم لأدائك.</p><div class="f">'+rp+'<div><label for="trt">موضوع الدرس (اختياري)</label><input id="trt" placeholder="مثلًا: إقناع العميل بالمقدم"></div></div>'+
-  '<div class="pay"><button class="btn am" id="trl">📘 درس النهارده</button><button class="btn" id="trp">🎭 ابدأ محاكاة</button><button class="btn" id="tre"'+(T.chat.length<2?' disabled':'')+'>✅ قيّمني</button></div><p class="hint" id="trst"></p></div>'+
-  (T.chat.length?'<div class="card"><h3>المحاكاة</h3><div class="aim">'+T.chat.map(function(m){return '<div class="aib '+(m.role=='user'?'u':'a')+'">'+(m.role=='user'?'<b>انت:</b> ':'<b>'+(T.role=='sales'||T.role=='collector'?'العميل':'الطرف التاني')+':</b> ')+esc(m.content)+'</div>'}).join('')+'</div><div class="pay"><input id="trm" placeholder="اكتب ردك زي ما هتقوله للعميل بالظبط" style="flex:1"><button class="btn am" id="trs">إرسال</button><button class="btn sm" id="trx">محاكاة جديدة</button></div></div>':'')+
-  (T.out?'<div class="card"><div class="aib a" style="max-width:100%">'+mdLite(T.out)+'</div></div>':'')+
+  '<div class="pay"><button class="btn am" id="trl">📘 درس النهارده</button><button class="btn" id="trp">🎭 ابدأ محاكاة</button><button class="btn" id="tre"'+(T.chat.length<2?' disabled':'')+'>✅ قيّمني</button></div><p class="hint" id="trst"></p>'+vcBar()+'</div>'+
+  (T.chat.length?'<div class="card"><h3>المحاكاة</h3><div class="aim">'+T.chat.map(function(m){return '<div class="aib '+(m.role=='user'?'u':'a')+'">'+(m.role=='user'?'<b>انت:</b> ':'<b>'+(T.role=='sales'||T.role=='collector'?'العميل':'الطرف التاني')+':</b> ')+esc(m.content)+'</div>'}).join('')+'</div><div class="pay"><input id="trm" placeholder="اكتب ردك أو اضغط 🎤 واتكلم" style="flex:1">'+vcMicBtn('trmic')+'<button class="btn am" id="trs">إرسال</button><button class="btn sm" id="trx">محاكاة جديدة</button></div></div>':'')+
+  (T.out?'<div class="card"><div class="aib a" style="max-width:100%" id="trout">'+mdLite(T.out)+'</div>'+(vcTtsCan()?'<div class="pay"><button class="btn sm" data-saysel="#trout">🔊 اسمع</button></div>':'')+'</div>':'')+trExtra(T,ed||can('ai.perf'))+
   (ed?'<details class="card"'+(pb.method?'':' open')+'><summary><h2 style="display:inline">🏆 منهج أفضل '+TRR[T.role]+'</h2> <span class="hint">(للمدير العام والـ HR)</span></summary><p class="hint">اختار أفضل موظف في الوظيفة دي واكتب بالتفصيل بيشتغل إزاي: بيبدأ الكلام إزاي، بيرد على الاعتراضات بإيه، بيتابع إزاي، عاداته اليومية، وجمل بيقولها. التدريب كله بيتبني على الكلام ده.</p><div class="f"><div><label for="trb">أفضل موظف</label><select id="trb">'+opts(staffList().filter(function(p){return trRoleOf(p.role)==T.role}),'id','full_name',pb.best_id||'','اختر')+'</select></div></div>'+
    '<label for="trmeth" style="margin-top:6px">طريقة شغله (المنهج)</label><textarea id="trmeth" rows="10" placeholder="مثلًا:\n- بيرحب بالعميل باسمه ويسأله محتاج إيه بالظبط قبل ما يعرض\n- لو العميل قال المقدم كبير: بيعرض ...\n- بيتابع العميل بعد 24 ساعة على الواتساب برسالة ...">'+esc(pb.method||'')+'</textarea>'+
    '<label for="trst2" style="margin-top:6px">أرقام أدائه (اختياري)</label><textarea id="trst2" rows="3">'+esc(pb.stats||'')+'</textarea><div class="pay"><button class="btn sm" id="trk">📊 هات أرقام أدائه من البرنامج</button><button class="btn am" id="trsv">حفظ المنهج</button></div>'+(pb.updated_at?'<p class="hint">آخر تحديث: '+fd(ldate(pb.updated_at))+'</p>':'')+'</details>':'');
+ if(T.lv&&T.lv.on)lvDraw(T);trRep(T,ed||can('ai.perf'));
  var call=async function(action,btn){btn&&(btn.disabled=true);$('#trst').textContent='⏳ المدرب بيجهز…';var x=await sb.functions.invoke('ai-train',{body:{action:action,role:T.role,topic:($('#trt')||{}).value||'',messages:T.chat}}),er=await fnErr(x),r=x.data||{};btn&&(btn.disabled=false);$('#trst').textContent='';if(er||r.error){msg(er||r.error,1);return null}return r.reply};
  w.onchange=function(e){if(e.target.id=='trr'){T.role=e.target.value;T.chat=[];T.out='';aiTrain()}};
  w.onkeydown=function(e){if(e.target.id=='trm'&&e.key=='Enter'){e.preventDefault();var b=$('#trs');if(b)b.click()}};
  w.onclick=async function(e){var t=e.target.closest('button');if(!t)return;var r;
-  if(t.id=='trl'){r=await call('lesson',t);if(r){T.out=r;aiTrain()}return}
-  if(t.id=='trp'||t.id=='trx'){T.chat=[];T.out='';r=await call('roleplay',t);if(r){T.chat=[{role:'assistant',content:r}];aiTrain()}return}
-  if(t.id=='trs'){var m=($('#trm').value||'').trim();if(!m)return;T.chat.push({role:'user',content:m});r=await call('roleplay',t);if(r)T.chat.push({role:'assistant',content:r});aiTrain();var i=$('#trm');if(i)i.focus();return}
-  if(t.id=='tre'){r=await call('evaluate',t);if(r){T.out=r;aiTrain()}return}
+  if(await trClick(T,t))return;
+  if(t.id=='trl'){r=await call('lesson',t);if(r){T.out=r;aiTrain();if(VC.auto)vcSay(r)}return}
+  if(t.id=='trp'||t.id=='trx'){T.chat=[];T.out='';r=await call('roleplay',t);if(r){T.chat=[{role:'assistant',content:r}];aiTrain();if(VC.auto)vcSay(r)}return}
+  if(t.id=='trs'){var m=($('#trm').value||'').trim();if(!m)return;T.chat.push({role:'user',content:m});r=await call('roleplay',t);if(r)T.chat.push({role:'assistant',content:r});aiTrain();if(r&&VC.auto)vcSay(r);var i=$('#trm');if(i)i.focus();return}
+  if(t.id=='tre'){r=await call('evaluate',t);if(r){T.out=r;aiTrain();if(VC.auto)vcSay(r)}return}
   if(t.id=='trk'){var id=$('#trb').value;if(!id)return msg('اختار أفضل موظف الأول',1);var pr=aiPeriod('last'),x=await sb.rpc('perf_employees',{p_from:today.slice(0,4)+'-01-01',p_to:today});var E=(x.data||[]).filter(function(z){return (z.id||z.user_id)==id})[0];if(!E)return msg('مفيش أرقام للموظف ده',1);
    var skip={id:1,user_id:1,branch_id:1,tenant_id:1};$('#trst2').value='من أول السنة: '+Object.keys(E).filter(function(k){return !skip[k]&&E[k]!=null&&E[k]!==''&&typeof E[k]!='object'}).map(function(k){return k+': '+E[k]}).join('، ');return}
   if(t.id=='trsv'){var id2=$('#trb').value,meth=$('#trmeth').value.trim();if(meth.length<40)return msg('اكتب المنهج بالتفصيل (على الأقل سطرين تلاتة)',1);t.disabled=true;var y=await sb.rpc('train_pb_save',{p_role:T.role,p:{best_id:id2||null,best_name:id2?un(id2):null,method:meth,stats:$('#trst2').value.trim()||null}});t.disabled=false;if(y.error)return msg(em(y.error),1);msg('اتحفظ المنهج');aiTrain()}}}
@@ -2030,18 +2151,18 @@ var AI_SUG={system_admin:['إيه أهم 5 مشاكل في الشركة الشه
 async function aiChat(){var w=$('#aiv');
  if(!S.aiMsgs){S.aiMsgs=[];try{var r=await sb.from('ai_chats').select('*').eq('user_id',S.me.id).order('updated_at',{ascending:false}).limit(1);var c=(r.data||[])[0];if(c){S.aiChatId=c.id;S.aiMsgs=c.messages||[]}}catch(e){}}
  var sug=AI_SUG[S.me.role]||AI_SUG.sales;
- w.innerHTML='<div class="card"><div class="row"><h2>مساعد الأنوار</h2><button class="btn sm" id="aiclr">محادثة جديدة</button></div><p class="hint">اسأله عن شغلك بالعامية: يحلل أرقامك، يرتبلك أولوياتك، ويجهزلك مهام ورسايل. أي تنفيذ بيظهرلك تأكده الأول. وبيشوف بس اللي صلاحياتك تسمح بيه.</p><div class="aim" id="aim"></div><div class="pay" style="flex-wrap:wrap">'+sug.map(function(s){return '<button class="btn sm" data-aisg="'+esc(s)+'">'+esc(s)+'</button>'}).join('')+'</div><div style="display:flex;gap:8px;margin-top:8px"><textarea id="aiq" rows="2" placeholder="اكتب سؤالك…" style="flex:1"></textarea><button class="btn am" id="aisend">إرسال</button></div></div>';
- function draw(){var box=$('#aim');box.innerHTML=S.aiMsgs.length?S.aiMsgs.map(function(m,i){return '<div class="aib '+(m.role=='user'?'u':'a')+'">'+(m.role=='user'?esc(m.content).replace(/\n/g,'<br>'):mdLite(m.content))+(m.actions&&m.actions.length?m.actions.map(function(a,j){return aiActCard(a,i,j)}).join(''):'')+'</div>'}).join(''):'<p class="hint">ابدأ بسؤال أو اختار من الاقتراحات تحت.</p>';box.scrollTop=box.scrollHeight}
+ w.innerHTML='<div class="card"><div class="row"><h2>مساعد الأنوار</h2><button class="btn sm" id="aiclr">محادثة جديدة</button></div><p class="hint">اسأله عن شغلك بالعامية: يحلل أرقامك، يرتبلك أولوياتك، ويجهزلك مهام ورسايل. أي تنفيذ بيظهرلك تأكده الأول. وبيشوف بس اللي صلاحياتك تسمح بيه.</p><div class="aim" id="aim"></div><div class="pay" style="flex-wrap:wrap">'+sug.map(function(s){return '<button class="btn sm" data-aisg="'+esc(s)+'">'+esc(s)+'</button>'}).join('')+'</div><div style="display:flex;gap:8px;margin-top:8px"><textarea id="aiq" rows="2" placeholder="اكتب سؤالك… أو اضغط 🎤 واتكلم" style="flex:1"></textarea>'+vcMicBtn('aimic')+'<button class="btn am" id="aisend">إرسال</button></div>'+vcBar()+'</div>';
+ function draw(){var box=$('#aim');box.innerHTML=S.aiMsgs.length?S.aiMsgs.map(function(m,i){return '<div class="aib '+(m.role=='user'?'u':'a')+'" id="aimx'+i+'">'+(m.role=='user'?esc(m.content).replace(/\n/g,'<br>'):mdLite(m.content)+(vcTtsCan()&&m.content!='… بيفكر'?' <button class="btn sm" data-saysel="#aimx'+i+'" title="اسمع الرد">🔊</button>':''))+(m.actions&&m.actions.length?m.actions.map(function(a,j){return aiActCard(a,i,j)}).join(''):'')+'</div>'}).join(''):'<p class="hint">ابدأ بسؤال أو اختار من الاقتراحات تحت.</p>';box.scrollTop=box.scrollHeight}
  async function save(){try{var clean=S.aiMsgs.slice(-40);if(S.aiChatId)await sb.from('ai_chats').update({messages:clean,updated_at:new Date().toISOString()}).eq('id',S.aiChatId);else{var x=await sb.from('ai_chats').insert({tenant_id:S.me.tenant_id,user_id:S.me.id,messages:clean}).select('id').single();if(x.data)S.aiChatId=x.data.id}}catch(e){}}
  async function send(q){q=(q||'').trim();if(!q)return;S.aiMsgs.push({role:'user',content:q});S.aiMsgs.push({role:'assistant',content:'… بيفكر'});draw();$('#aiq').value='';$('#aisend').disabled=true;
   var x=await sb.functions.invoke('ai-assistant',{body:{messages:S.aiMsgs.slice(0,-1).map(function(m){return {role:m.role,content:m.role=='assistant'&&m.masked!=null?m.masked:m.content}})}}),er=await fnErr(x),d=x.data||{};$('#aisend').disabled=false;S.aiMsgs.pop();
   if(er||d.error){S.aiMsgs.push({role:'assistant',content:'حصلت مشكلة: '+(er||d.error)})}
   else if(d.setup){S.aiMsgs.push({role:'assistant',content:d.reply+(S.me.role=='system_admin'?'\n\nلحد ما يتربط، تقدر تستخدم «تحليل الأداء وخطط العلاج» و«خطط التحسين» — شغالين من غير OpenAI.':'')});}
-  else S.aiMsgs.push({role:'assistant',content:d.reply,masked:d.reply_masked!=null?d.reply_masked:null,actions:d.actions||[]});
+  else{S.aiMsgs.push({role:'assistant',content:d.reply,masked:d.reply_masked!=null?d.reply_masked:null,actions:d.actions||[]});if(VC.auto)vcSay(d.reply)}
   draw();save()}
  draw();
- $('#aisend').onclick=function(){send($('#aiq').value)};$('#aiq').onkeydown=function(e){if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send($('#aiq').value)}};
- $('#aiclr').onclick=function(){S.aiMsgs=[];S.aiChatId=null;draw()};
+ $('#aisend').onclick=function(){send($('#aiq').value)};if($('#aimic'))$('#aimic').onclick=function(){vcListen(this,$('#aiq'),function(t){send(t)})};$('#aiq').onkeydown=function(e){if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send($('#aiq').value)}};
+ $('#aiclr').onclick=function(){vcHush();S.aiMsgs=[];S.aiChatId=null;draw()};
  w.onclick=async function(e){var t=e.target.closest('button,a');if(!t)return;var a;if((a=t.getAttribute('data-aisg')))return send(a);
   if((a=t.getAttribute('data-aiok'))){var p=a.split(':'),m=S.aiMsgs[+p[0]],act=m&&m.actions&&m.actions[+p[1]];if(!act||act.done)return;t.disabled=true;var ok=await aiDo(act);t.disabled=false;if(ok){act.done=1;draw();save()}}
   if((a=t.getAttribute('data-ainx'))){var p2=a.split(':'),m2=S.aiMsgs[+p2[0]];m2.actions[+p2[1]].done=2;draw();save()}}}
@@ -2087,7 +2208,7 @@ function aiTbl(E,role){var L=E.filter(function(e){return !role||e.role==role});i
  return '<h3>'+esc(RL[role]||role)+' ('+L.length+')</h3><div class="wrap"><table><tr><th>الموظف</th>'+c.map(function(x){return '<th>'+x[1]+'</th>'}).join('')+'</tr>'+L.map(function(e){return '<tr><td><b>'+esc(e.name)+'</b><div class="hint">'+esc(bn(e.branch_id))+'</div></td>'+c.map(function(x){var v2=x[0]=='tasks'?(e.tasks_n?pct(+e.tasks_ontime,+e.tasks_n)+'%':'—'):x[0]=='att_late_min'?hrHM(e[x[0]]):(/value|amt/.test(x[0])?n(e[x[0]]||0):(e[x[0]]==null?'—':e[x[0]]));var bad=(x[0]=='att_absent'&&e[x[0]]>=2)||(x[0]=='tasks'&&e.tasks_n>=3&&pct(+e.tasks_ontime,+e.tasks_n)<80)||(x[0]=='leads_overdue'&&e[x[0]]>0);return '<td'+(bad?' class="neg"':'')+'>'+v2+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'}
 async function aiMe(){var w=$('#aiv'),P=S.aiP=S.aiP||'this',pr=aiPeriod(P),r=await sb.rpc('perf_employees',{p_from:pr[0],p_to:pr[1]}),e=((r.data||[]).filter(function(x){return x.id==S.me.id}))[0]||{};
  var A=aiAdvice([],[Object.assign({},e,{role:S.me.role})]).filter(function(a){return a.who==e.name});
- w.innerHTML='<div class="card"><div class="row"><h2>أدائي</h2><select id="aip"><option value="this">الشهر ده</option><option value="last"'+(P=='last'?' selected':'')+'>الشهر اللي فات</option></select></div>'+aiTbl([e],e.role||S.me.role)+'</div><div class="card"><h2>نصايح لتحسين أدائك</h2>'+(A.length?A.map(function(a){return '<div class="adv '+a.sev+'"><b>'+esc(a.title)+'</b><div class="hint">'+esc(a.why)+'</div><div>'+esc(a.plan)+'</div></div>'}).join(''):'<div class="adv ok">أداءك كويس، كمل كده 👏</div>')+'</div>';
+ w.innerHTML='<div class="card"><div class="row"><h2>أدائي</h2><select id="aip"><option value="this">الشهر ده</option><option value="last"'+(P=='last'?' selected':'')+'>الشهر اللي فات</option></select></div>'+aiTbl([e],e.role||S.me.role)+'</div><div class="card" id="aimeadv"><div class="row"><h2>نصايح لتحسين أدائك</h2>'+(vcTtsCan()?'<button class="btn sm" data-saysel="#aimeadv">🔊 اسمع النصايح</button>':'')+'</div>'+(A.length?A.map(function(a){return '<div class="adv '+a.sev+'"><b>'+esc(a.title)+'</b><div class="hint">'+esc(a.why)+'</div><div>'+esc(a.plan)+'</div></div>'}).join(''):'<div class="adv ok">أداءك كويس، كمل كده 👏</div>')+'</div>';
  $('#aip').onchange=function(){S.aiP=this.value;aiMe()}}
 async function aiPerf(){var w=$('#aiv'),P=S.aiP=S.aiP||'this',pr=aiPeriod(P);
  var r=await Promise.all([sb.rpc('perf_branches',{p_from:pr[0],p_to:pr[1]}),sb.rpc('perf_employees',{p_from:pr[0],p_to:pr[1]})]),B=(r[0].data||[]),E=(r[1].data||[]),A=aiAdvice(B,E);S.aiAdv=A;
@@ -2095,7 +2216,7 @@ async function aiPerf(){var w=$('#aiv'),P=S.aiP=S.aiP||'this',pr=aiPeriod(P);
  var roles=['branch_manager','deputy_manager','sales','collector','collection_rep','field_agent','credit_manager'];
  w.innerHTML='<div class="card"><div class="row"><h2>تحليل الأداء</h2><span class="pay" style="margin:0"><select id="aip"><option value="this">الشهر ده</option><option value="last"'+(P=='last'?' selected':'')+'>الشهر اللي فات</option></select>'+(can('ai.view')?'<button class="btn am" id="airep">تقرير تحليلي بالذكاء الاصطناعي</button>':'')+'</span></div><p class="hint">من '+fd(pr[0])+' لـ '+fd(pr[1])+'. الأرقام بتتحدث كل ليلة، ودرجات العملاء كمان.</p></div>'+
   (B.length?'<div class="card"><h2>الفروع</h2><div class="wrap"><table><tr><th>الفرع</th><th>مبيعات</th><th>تارجت</th><th>نسبة التحصيل</th><th>متأخرات</th><th>1-30</th><th>31-60</th><th>61-90</th><th>+90</th><th>قانوني</th><th>استعلامات</th><th>موافقة</th><th>اتوافق ومشتراش</th><th>منتهين متكلموش</th><th>أرباح كاش</th></tr>'+B.map(function(b){var cr=pct(+b.due_paid,+b.due_value);return '<tr><td><b>'+esc(b.name)+'</b></td><td>'+n(b.sales_value)+'<div class="hint">'+b.sales_n+' عقد</div></td><td>'+(b.sales_target?n(b.sales_target)+'<div class="hint">'+pct(+b.sales_value,+b.sales_target)+'%</div>':'—')+'</td><td class="'+(cr!=null&&cr<85?'neg':'')+'">'+(cr==null?'—':cr+'%')+'</td><td>'+n(b.late_amt)+'<div class="hint">'+b.late_n+' عقد</div></td><td>'+b.late_30+'</td><td>'+b.late_60+'</td><td>'+b.late_90+'</td><td class="'+(b.late_90p>0?'neg':'')+'">'+b.late_90p+'</td><td>'+b.legal_n+'</td><td>'+b.inv_n+'<div class="hint">مفتوح '+b.inv_open+'</div></td><td>'+(b.inv_n?pct(+b.inv_approved,+b.inv_n)+'%':'—')+'</td><td class="'+(b.approved_not_sold>0?'neg':'')+'">'+b.approved_not_sold+'</td><td class="'+(b.renew_untouched>0?'neg':'')+'">'+b.renew_untouched+'</td><td>'+n(b.cash_profit)+'</td></tr>'}).join('')+'</table></div></div>':'')+
-  '<div class="card"><h2>المشاكل وخطط العلاج ('+A.length+')</h2><p class="hint">متحسبة من الأرقام بقواعد ثابتة (شغالة من غير OpenAI). دوس «حوّل لمهمة» علشان تتسند للمسؤول بميعاد.</p>'+(A.length?A.map(function(a,i){return '<div class="adv '+a.sev+'"><div class="row"><b>'+(a.sev=='high'?'🔴 ':'🟠 ')+esc(a.who)+' — '+esc(a.title)+'</b>'+(a.task?'<button class="btn sm" data-aitk="'+i+'">حوّل لمهمة</button>':'')+'</div><div class="hint">'+esc(a.why)+'</div><div><b>العلاج:</b> '+esc(a.plan)+'</div></div>'}).join(''):'<div class="adv ok">مفيش مشاكل واضحة في الفترة دي 👏</div>')+'</div>'+
+  '<div class="card" id="aiplans"><div class="row"><h2>المشاكل وخطط العلاج ('+A.length+')</h2>'+(vcTtsCan()?'<button class="btn sm" data-saysel="#aiplans">🔊 اسمع الخطط</button>':'')+'</div><p class="hint">متحسبة من الأرقام بقواعد ثابتة (شغالة من غير OpenAI). دوس «حوّل لمهمة» علشان تتسند للمسؤول بميعاد.</p>'+(A.length?A.map(function(a,i){return '<div class="adv '+a.sev+'"><div class="row"><b>'+(a.sev=='high'?'🔴 ':'🟠 ')+esc(a.who)+' — '+esc(a.title)+'</b>'+(a.task?'<button class="btn sm" data-aitk="'+i+'">حوّل لمهمة</button>':'')+'</div><div class="hint">'+esc(a.why)+'</div><div><b>العلاج:</b> '+esc(a.plan)+'</div></div>'}).join(''):'<div class="adv ok">مفيش مشاكل واضحة في الفترة دي 👏</div>')+'</div>'+
   '<div class="card"><h2>أداء الموظفين</h2>'+roles.map(function(rl){return aiTbl(E,rl)}).join('')+'</div>';
  $('#aip').onchange=function(){S.aiP=this.value;aiPerf()};
  w.onclick=async function(e){var t=e.target.closest('button');if(!t)return;var a;
@@ -2104,9 +2225,9 @@ async function aiPerf(){var w=$('#aiv'),P=S.aiP=S.aiP||'this',pr=aiPeriod(P);
 async function aiReport(btn){btn.disabled=true;btn.textContent='بيحلل… (ممكن ياخد دقيقة)';var x=await sb.functions.invoke('ai-assistant',{body:{mode:'report'}}),er=await fnErr(x),d=x.data||{};btn.disabled=false;btn.textContent='تقرير تحليلي بالذكاء الاصطناعي';
  if(er||d.error)return msg(er||d.error,1);if(d.setup)return msg(d.reply,1);
  var acts=d.actions||[],m=document.createElement('div');m.className='md';
- m.innerHTML='<div class="card" style="max-width:900px;margin:4vh auto"><div class="row"><h2>التقرير التحليلي — '+fd(today)+'</h2><span class="pay" style="margin:0"><button class="btn sm" id="rpp">طباعة / PDF</button><button class="btn sm" id="rpx">إغلاق</button></span></div><div class="aib a" style="max-width:100%">'+mdLite(d.reply)+'</div>'+(acts.length?'<h3>مهام مقترحة</h3>'+acts.map(function(a,j){return aiActCard(a,0,j)}).join(''):'')+'</div>';
+ m.innerHTML='<div class="card" style="max-width:900px;margin:4vh auto"><div class="row"><h2>التقرير التحليلي — '+fd(today)+'</h2><span class="pay" style="margin:0">'+(vcTtsCan()?'<button class="btn sm" data-saysel="#rptxt">🔊 اسمع</button>':'')+'<button class="btn sm" id="rpp">طباعة / PDF</button><button class="btn sm" id="rpx">إغلاق</button></span></div><div class="aib a" style="max-width:100%" id="rptxt">'+mdLite(d.reply)+'</div>'+(acts.length?'<h3>مهام مقترحة</h3>'+acts.map(function(a,j){return aiActCard(a,0,j)}).join(''):'')+'</div>';
  document.body.appendChild(m);
- m.onclick=async function(e){if(e.target==m||e.target.id=='rpx')return m.remove();if(e.target.id=='rpp')return doPrint('<h2>التقرير التحليلي — '+today+'</h2>'+mdLite(d.reply));
+ m.onclick=async function(e){if(e.target==m||e.target.id=='rpx'){vcHush();return m.remove()}if(e.target.id=='rpp')return doPrint('<h2>التقرير التحليلي — '+today+'</h2>'+mdLite(d.reply));
   var t=e.target.closest('button');if(!t)return;var a=t.getAttribute('data-aiok')||t.getAttribute('data-ainx');if(!a)return;var j=+a.split(':')[1];
   if(t.getAttribute('data-ainx')){acts[j].done=2}else{t.disabled=true;if(await aiDo(acts[j]))acts[j].done=1;else t.disabled=false}
   t.closest('.aact').outerHTML=aiActCard(acts[j],0,j)}}
