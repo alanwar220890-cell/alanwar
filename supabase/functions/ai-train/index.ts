@@ -1,6 +1,7 @@
 // الأنوار — تدريب الموظفين بالذكاء الاصطناعي على منهج أفضل موظف في نفس الوظيفة
+// درس، محاكاة (كتابة/صوت)، امتحان بالدرجات، ومكالمة صوتية حية (Gemini Live بتوكن مؤقت)
 import { createClient } from 'npm:@supabase/supabase-js@2';
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-hook', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const out = (s: number, b: unknown) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const ROLE: Record<string, string> = { sales: 'موظف مبيعات (بيع بالتقسيط)', collector: 'موظف تحصيل أقساط', branch_manager: 'مدير فرع' };
 const SCEN: Record<string, string> = {
@@ -8,36 +9,144 @@ const SCEN: Record<string, string> = {
   collector: 'انت عميل مصري متأخر في قسطين أو تلاتة. عندك أعذار (ظروف شغل، مرض، نسيان) وأحيانًا بتتهرب أو بتتعصب. اتكلم بالعامية المصرية بشكل واقعي، واستجيب لو الموظف تعامل باحترافية واتفق معاك على ميعاد ومبلغ واضح.',
   branch_manager: 'انت موظف في فرع (مبيعات أو تحصيل) أو موقف إداري في الفرع: التارجت متأخر، أو موظف بيتأخر، أو خلاف مع عميل. اتكلم بالعامية المصرية بشكل واقعي، والمدير لازم يتصرف بحسم واحترام ويحط خطة واضحة.',
 };
+const GB = 'https://generativelanguage.googleapis.com/v1beta';
+let LIVE_CACHE: { at: number; list: string[] } | null = null;
+async function liveModels(gkey: string): Promise<string[]> {
+  if (LIVE_CACHE && Date.now() - LIVE_CACHE.at < 3600_000) return LIVE_CACHE.list;
+  const all: any[] = []; let tok = '';
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(`${GB}/models?pageSize=200${tok ? '&pageToken=' + tok : ''}`, { headers: { 'x-goog-api-key': gkey } });
+    const j = await r.json().catch(() => ({})); all.push(...(j.models || [])); tok = j.nextPageToken || ''; if (!tok) break;
+  }
+  const L = all.filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent')).map((m) => String(m.name).replace(/^models\//, ''));
+  const bad = /translate|transcribe|robotics|thinking|tts/;
+  const rank = (n: string) => (bad.test(n) ? 9 : /^gemini-[\d.]+(-flash)?-live(-preview)?$/.test(n) ? 0 : /live/.test(n) ? 1 : /native-audio/.test(n) ? 2 : 3);
+  L.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a, 'en', { numeric: true }));
+  LIVE_CACHE = { at: Date.now(), list: L };
+  return L;
+}
+async function liveToken(gkey: string, model: string, sys: string, voice: string) {
+  const now = Date.now();
+  const cfg = { responseModalities: ['AUDIO'], systemInstruction: { parts: [{ text: sys }] }, inputAudioTranscription: {}, outputAudioTranscription: {}, speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } };
+  const mk = async (body: any) => {
+    const r = await fetch(`${GB}/auth_tokens`, { method: 'POST', headers: { 'x-goog-api-key': gkey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); return { ok: r.ok && !!j.name, j, status: r.status };
+  };
+  const base = { uses: 1, expireTime: new Date(now + 30 * 60_000).toISOString(), newSessionExpireTime: new Date(now + 2 * 60_000).toISOString() };
+  const setup = { model: 'models/' + model, generationConfig: { responseModalities: ['AUDIO'], speechConfig: cfg.speechConfig }, systemInstruction: cfg.systemInstruction, inputAudioTranscription: {}, outputAudioTranscription: {} };
+  let r = await mk({ ...base, bidiGenerateContentSetup: setup });
+  let locked = true; const firstErr = r.ok ? null : JSON.stringify(r.j).slice(0, 400);
+  if (!r.ok) { r = await mk(base); locked = false; }
+  return { ...r, locked, firstErr, setup };
+}
+function jsonOf(t: string): any { try { return JSON.parse(t); } catch { const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch { /* */ } } } return null; }
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const url = Deno.env.get('SUPABASE_URL')!, anon = Deno.env.get('SUPABASE_ANON_KEY')!, auth = req.headers.get('Authorization') || '';
-    const db = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const okey = Deno.env.get('OPENAI_API_KEY'), gkey = Deno.env.get('GEMINI_API_KEY');
+    // فحص داخلي من قاعدة البيانات (بالسر الداخلي) — بيرجع الحالة بس من غير أي توكن
+    const hook = req.headers.get('x-hook');
+    if (hook) {
+      const { data: cfg } = await admin.rpc('push_cfg');
+      if (!cfg?.hook || hook !== cfg.hook) return out(403, { error: 'forbidden' });
+      if (!gkey) return out(200, { gemini: false });
+      const L = await liveModels(gkey); const m = L[0];
+      const t = m ? await liveToken(gkey, m, 'test', 'Puck') : null;
+      return out(200, { gemini: true, live_models: L.slice(0, 12), chosen: m || null, token_ok: !!t?.ok, locked: t?.locked, firstErr: t?.firstErr, status: t?.status, err: t?.ok ? null : JSON.stringify(t?.j || {}).slice(0, 600) });
+    }
+    const db = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: u } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
     if (!u?.user) return out(401, { error: 'سجّل دخول الأول' });
-    const { data: me } = await admin.from('profiles').select('id,tenant_id,full_name,role,active').eq('id', u.user.id).single();
+    const { data: me } = await admin.from('profiles').select('id,tenant_id,branch_id,full_name,role,active').eq('id', u.user.id).single();
     if (!me?.active) return out(403, { error: 'حسابك مش مفعّل' });
     const P: string[] = (await db.rpc('my_perms')).data || [];
     if (me.role !== 'system_admin' && !P.includes('ai.train')) return out(403, { error: 'التدريب مش مفعّل ليك. كلم المدير العام.' });
     const b = await req.json().catch(() => ({}));
-    const role = ROLE[b.role] ? b.role : 'sales', action = ['lesson', 'roleplay', 'evaluate', 'ask'].includes(b.action) ? b.action : 'lesson';
+    const role = ROLE[b.role] ? b.role : 'sales';
+    const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token'].includes(b.action) ? b.action : 'lesson';
     const { data: pbRow } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'train_playbook').maybeSingle();
     const pb = (pbRow?.value || {})[role] || {};
     if (!String(pb.method || '').trim()) return out(200, { error: 'لسه منهج «أفضل ' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج أفضل موظف».' });
-    const okey = Deno.env.get('OPENAI_API_KEY'), gkey = Deno.env.get('GEMINI_API_KEY');
     if (!okey && !gkey) return out(200, { error: 'مفيش مفتاح ذكاء اصطناعي في Supabase' });
     const { data: cr } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'ai_config').maybeSingle();
     const c = cr?.value || {};
-    const prov = c.provider === 'openai' && okey ? 'openai' : c.provider === 'gemini' && gkey ? 'gemini' : (gkey ? 'gemini' : 'openai');
-    const key = prov === 'openai' ? okey! : gkey!, ep = prov === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-    const model = (prov === 'openai' ? c.model : c.gemini_model) || (prov === 'openai' ? 'gpt-5.4-mini' : 'gemini-3.8-flash');
+    const topic = String(b.topic || '').slice(0, 200);
     const base = `انت مدرب محترف في شركة "الأنوار" للبيع بالتقسيط في مصر. بتدرب ${ROLE[role]} اسمه ${me.full_name || ''}.
 التدريب لازم يكون مبني على منهج وأسلوب أفضل ${ROLE[role]} في الشركة${pb.best_name ? ' (' + pb.best_name + ')' : ''}، زي ما الإدارة كتبته بالظبط:
 """${String(pb.method).slice(0, 6000)}"""
 ${pb.stats ? 'أرقام أداء أفضل موظف (للاسترشاد): ' + String(pb.stats).slice(0, 1500) : ''}
 اتكلم بالعامية المصرية، بأسلوب عملي ومشجع، ومن غير ما تخترع سياسات أو أرقام مش موجودة في المنهج.`;
-    const hist = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
+
+    // ===== مكالمة صوتية حية =====
+    if (action === 'live_token') {
+      if (!gkey) return out(200, { error: 'المكالمة الصوتية الحية محتاجة مفتاح Gemini في Supabase' });
+      const mode = b.mode === 'exam' ? 'exam' : 'roleplay';
+      const L = await liveModels(gkey);
+      const model = (c.live_model && L.includes(c.live_model)) ? c.live_model : L[0];
+      if (!model) return out(200, { error: 'حساب Gemini مفيهوش موديل للمكالمات الحية حاليًا' });
+      const voice = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'].includes(b.voice) ? b.voice : 'Puck';
+      const sys = mode === 'exam'
+        ? base + `\n\nدي مكالمة صوتية: انت ممتحن. هتسأل الموظف 5 أسئلة من المنهج${topic ? ' عن: ' + topic : ''}، سؤال واحد كل مرة، وتستنى إجابته. متقولش الإجابة الصح ومتعلقش على الإجابة أثناء الامتحان غير بكلمة قصيرة زي "تمام، السؤال اللي بعده". اتكلم بالمصري، بجمل قصيرة وواضحة. ابدأ بترحيب قصير والسؤال الأول. بعد إجابة السؤال الخامس قول: "كده خلص الامتحان، اضغط إنهاء علشان تاخد تقييمك".`
+        : base + `\n\nدي مكالمة صوتية محاكاة: ${SCEN[role]}${topic ? '\nالموقف يركز على: ' + topic : ''}\nانت بتمثل الطرف التاني بس (مش المدرب). اتكلم بالمصري بشكل طبيعي وبجمل قصيرة زي المكالمة الحقيقية، ومتديش نصايح خلال المحاكاة. ابدأ انت الكلام أول ما المكالمة تبدأ.`;
+      const t = await liveToken(gkey, model, sys, voice);
+      if (!t.ok) return out(200, { error: 'معرفتش أبدأ المكالمة الحية: ' + String(t.j?.error?.message || t.status) });
+      admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: 'gemini:' + model + ':live', prompt_tokens: 0, completion_tokens: 0 }).then(() => {}, () => {});
+      return out(200, { token: t.j.name, model, locked: t.locked, setup: t.setup });
+    }
+
+    const prov = c.provider === 'openai' && okey ? 'openai' : c.provider === 'gemini' && gkey ? 'gemini' : (gkey ? 'gemini' : 'openai');
+    const key = prov === 'openai' ? okey! : gkey!, ep = prov === 'openai' ? 'https://api.openai.com/v1/chat/completions' : `${GB}/openai/chat/completions`;
+    const model = (prov === 'openai' ? c.model : c.gemini_model) || (prov === 'openai' ? 'gpt-5.4-mini' : 'gemini-3.8-flash');
+    const llm = async (msgs: any[], maxT: number, json = false) => {
+      const body: any = { model, messages: msgs };
+      if (prov === 'openai') body.max_completion_tokens = maxT; else { body.max_tokens = maxT; body.reasoning_effort = 'low'; }
+      if (json) body.response_format = { type: 'json_object' };
+      let txt = '', last = '';
+      for (let i = 0; i < 3 && !txt; i++) {
+        const r = await fetch(ep, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;
+        if (!r.ok) { last = String(j?.error?.message || r.status); if (/demand|overload|unavailable|503|429/i.test(last)) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } if (json && /response_format|json/i.test(last)) { delete body.response_format; json = false; continue; } break; }
+        txt = j.choices?.[0]?.message?.content || '';
+        admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + model + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
+      }
+      if (!txt) throw new Error(/demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
+      return txt;
+    };
+    const hist = (Array.isArray(b.messages) ? b.messages : []).slice(-40).map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
+
+    // ===== الامتحان =====
+    if (action === 'exam_start') {
+      const n = Math.min(10, Math.max(3, +b.count || 5));
+      const t = await llm([{ role: 'system', content: base }, { role: 'user', content: `اعمل امتحان شفوي من ${n} أسئلة للموظف على المنهج${topic ? '، مركز على: ' + topic : ''}. الأسئلة تكون عملية (موقف وإزاي يتصرف، أو جملة يقولها)، مش حفظ. رجّع JSON بس بالشكل ده:
+{"questions":[{"q":"السؤال بالعامية","ideal":"الإجابة النموذجية من المنهج في سطرين"}]}` }], 2500, true);
+      const J = jsonOf(t); const Q = (J?.questions || []).filter((x: any) => x && x.q).slice(0, n).map((x: any) => ({ q: String(x.q).slice(0, 500), ideal: String(x.ideal || '').slice(0, 800) }));
+      if (Q.length < 2) return out(200, { error: 'معرفتش أجهز الأسئلة، جرّب تاني' });
+      const { data: row, error } = await admin.from('train_results').insert({ tenant_id: me.tenant_id, user_id: me.id, branch_id: me.branch_id, role, kind: 'exam', mode: b.voice ? 'voice' : 'text', topic: topic || null, details: { questions: Q } }).select('id').single();
+      if (error) return out(200, { error: error.message });
+      return out(200, { id: row.id, questions: Q.map((x: any) => ({ q: x.q })) });
+    }
+    if (action === 'exam_grade') {
+      const { data: row } = await admin.from('train_results').select('*').eq('id', b.id).eq('user_id', me.id).eq('kind', 'exam').maybeSingle();
+      if (!row) return out(200, { error: 'الامتحان مش موجود' });
+      if (row.score != null) return out(200, { error: 'الامتحان ده اتقيّم قبل كده' });
+      const Q = row.details?.questions || [], A = (Array.isArray(b.answers) ? b.answers : []).map((x: any) => String(x || '').slice(0, 1500));
+      const t = await llm([{ role: 'system', content: base }, { role: 'user', content: `صحح امتحان الموظف. لكل سؤال قارن إجابته بالإجابة النموذجية من المنهج وادّي درجة من 10 (الإجابة الفاضية = 0)، وتعليق قصير، والإجابة الأحسن في جملة.
+${Q.map((q: any, i: number) => `سؤال ${i + 1}: ${q.q}\nالنموذجية: ${q.ideal}\nإجابة الموظف: ${A[i] || '(مجاوبش)'}`).join('\n\n')}
+
+رجّع JSON بس:
+{"items":[{"score":0,"feedback":"","better":""}],"strengths":"نقط القوة في سطرين","improve":"نقط التحسين في سطرين","tip":"نصيحة واحدة يركز عليها"}` }], 3000, true);
+      const J = jsonOf(t); if (!J?.items) return out(200, { error: 'معرفتش أصحح، جرّب تاني' });
+      const items = Q.map((_: any, i: number) => { const x = J.items[i] || {}; return { score: Math.max(0, Math.min(10, Math.round(+x.score || 0))), feedback: String(x.feedback || ''), better: String(x.better || '') }; });
+      const score = Math.round(items.reduce((s: number, x: any) => s + x.score, 0) / (items.length || 1) * 10);
+      const details = { questions: Q, answers: A, items, strengths: String(J.strengths || ''), improve: String(J.improve || ''), tip: String(J.tip || '') };
+      await admin.from('train_results').update({ score, details, finished_at: new Date().toISOString() }).eq('id', row.id);
+      return out(200, { score, ...details });
+    }
+
+    // ===== درس / محاكاة / تقييم / سؤال =====
     let msgs: any[];
     if (action === 'lesson') msgs = [{ role: 'system', content: base }, { role: 'user', content: `اعملي درس تدريبي النهارده (حوالي 5 دقايق قراية) بالعناوين دي:
 ## الفكرة الأساسية
@@ -45,28 +154,31 @@ ${pb.stats ? 'أرقام أداء أفضل موظف (للاسترشاد): ' + St
 ## جمل وعبارات جاهزة أقولها (من المنهج)
 ## أخطاء شائعة لازم أتجنبها
 ## تمرين سريع: 3 أسئلة اختيار من متعدد (والإجابة الصح في الآخر)
-${b.topic ? 'ركّز على: ' + String(b.topic).slice(0, 200) : 'اختار موضوع مهم من المنهج.'}` }];
+${topic ? 'ركّز على: ' + topic : 'اختار موضوع مهم من المنهج.'}` }];
     else if (action === 'roleplay') msgs = [{ role: 'system', content: base + '\n\nدلوقتي هنعمل محاكاة: ' + SCEN[role] + '\nانت بتمثل الطرف التاني بس (مش المدرب). رد في سطر أو اتنين بس كل مرة، ومتديش نصايح خلال المحاكاة. ابدأ انت أول جملة لو مفيش رسايل.' }, ...(hist.length ? hist : [{ role: 'user', content: 'ابدأ المحاكاة' }])];
-    else if (action === 'evaluate') msgs = [{ role: 'system', content: base }, { role: 'user', content: `دي محادثة تدريب (محاكاة) بين الموظف (user) والطرف التاني (assistant):
-${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : 'الطرف التاني: ') + m.content).join('\n')}
+    else if (action === 'evaluate') {
+      const exam = b.mode === 'exam';
+      msgs = [{ role: 'system', content: base }, { role: 'user', content: `${exam ? 'ده امتحان شفوي بين الممتحن (assistant) والموظف (user)' : 'دي محادثة تدريب (محاكاة) بين الموظف (user) والطرف التاني (assistant)'}:
+${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : (exam ? 'الممتحن: ' : 'الطرف التاني: ')) + m.content).join('\n')}
 
-قيّم أداء الموظف مقارنة بمنهج أفضل موظف:
-## الدرجة من 10
+قيّم أداء الموظف مقارنة بمنهج أفضل موظف. أول سطر لازم يكون بالظبط: SCORE: رقم من 0 لـ 10
+وبعده:
 ## اللي عمله صح
 ## اللي محتاج يتحسن (مع الجملة الأحسن اللي كان يقولها)
 ## نصيحة واحدة يركز عليها المرة الجاية` }];
-    else msgs = [{ role: 'system', content: base + '\nجاوب على سؤال الموظف عن الشغل بناء على المنهج.' }, ...hist];
-    const body: any = { model, messages: msgs };
-    if (prov === 'openai') body.max_completion_tokens = action === 'roleplay' ? 400 : 2500; else { body.max_tokens = action === 'roleplay' ? 400 : 2500; body.reasoning_effort = 'low'; }
-    let txt = '', last = '';
-    for (let i = 0; i < 3 && !txt; i++) {
-      const r = await fetch(ep, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;
-      if (!r.ok) { last = String(j?.error?.message || r.status); if (/demand|overload|unavailable|503|429/i.test(last)) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } break; }
-      txt = j.choices?.[0]?.message?.content || '';
-      admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + model + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
     }
-    if (!txt) return out(200, { error: /demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last });
-    return out(200, { reply: txt, best: pb.best_name || null });
-  } catch (e) { return out(500, { error: String((e as Error).message || e) }); }
+    else msgs = [{ role: 'system', content: base + '\nجاوب على سؤال الموظف عن الشغل بناء على المنهج.' }, ...hist];
+    let txt = await llm(msgs, action === 'roleplay' ? 400 : 2500);
+    let score: number | null = null;
+    if (action === 'evaluate') {
+      const m = txt.match(/SCORE\s*[:：]\s*(\d+(?:\.\d+)?)/i) || txt.match(/(\d+(?:\.\d+)?)\s*(?:\/|من)\s*10/);
+      if (m) score = Math.max(0, Math.min(100, Math.round(+m[1] * 10)));
+      txt = txt.replace(/^.*SCORE\s*[:：].*$/im, '').trim();
+      txt = (score != null ? `## الدرجة: ${score / 10} من 10\n` : '') + txt;
+      if (hist.filter((h: any) => h.role === 'user').length) {
+        await admin.from('train_results').insert({ tenant_id: me.tenant_id, user_id: me.id, branch_id: me.branch_id, role, kind: b.source === 'live' ? 'live' : 'roleplay', mode: b.mode === 'exam' ? 'exam' : 'roleplay', topic: topic || null, score, details: { feedback: txt, transcript: hist }, finished_at: new Date().toISOString() });
+      }
+    }
+    return out(200, { reply: txt, score, best: pb.best_name || null });
+  } catch (e) { return out(200, { error: String((e as Error).message || e) }); }
 });
