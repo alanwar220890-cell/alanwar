@@ -27,7 +27,7 @@ var PG=[
  {t:'المبيعات',ic:'chart',p:[['leads.view','عرض العملاء المحتملين','eye'],['leads.edit','إضافة وتحديث العملاء المحتملين','edit'],['leads.assign','توزيع العملاء المحتملين على الموظفين','user']]},
  {t:'المستهدفات والمهام',ic:'target',p:[['tgt.view','عرض المستهدفات','eye'],['tgt.edit','تحديد المستهدفات','target'],['task.view','المهام','task'],['task.assign','إسناد مهام لموظفين آخرين ومتابعتها','user']]},
  {t:'أقسام أخرى',ic:'book',p:[['fin.view','المالية والأداء والتقارير','chart'],['fin.edit','إدخال أرباح الكاش وتارجت الكاش والمبيعات','edit'],['ai.chat','المساعد الذكي: المحادثة','bot'],['ai.dec','المساعد الذكي: محرك القرار','target'],['ai.me','المساعد الذكي: أدائي','chart'],['ai.perf','المساعد الذكي: تحليل الأداء وخطط العلاج','chart'],['ai.ops','المساعد الذكي: خطط التحسين (OR-Tools)','target'],['ai.train','المساعد الذكي: تدريب الموظفين','book'],['ai.view','المساعد الذكي: يشوف بيانات الفريق والفروع (للإدارة)','bot'],['camp.manage','التسويق: الإعدادات والتوزيع ونصوص الرسائل','mega'],['camp.follow','متابعة العملاء المنتهين وتجديد التعامل','user'],['hr.self','الحضور: تسجيل حضوري وانصرافي (قسم الحضور يظهرله)','clock'],['hr.view','الحضور: عرض الحضور اليومي والتقرير الشهري والجزاءات','eye'],['hr.manage','الحضور: تعديل وإلغاء الأيام والجزاءات ومواعيد الموظفين ومواقع الفروع','edit'],['hr.payroll','الرواتب: المرتبات والسلف والمكافآت والاعتماد','chart'],['cash.view','الخزنة: عرض حركات وتقفيلات الخزنة','eye'],['cash.entry','الخزنة: تسجيل مبيعات كاش ومصروفات وتوريد','edit'],['cash.close','الخزنة: تقفيل اليوم وإلغاء الحركات','lock'],['kb.manage','مركز المعرفة','book'],['integ.manage','الربط','link']]},
- {t:'المحفظة والمخاطر',ic:'chart',p:[['port.view','المحفظة والمخاطر: التقارير والتوزيع والتنبيهات والاستثناءات','chart'],['port.promise','تسجيل وعود السداد ومتابعتها','check'],['risk.manage','تعديل درجات المخاطرة والتسعير','edit']]}];
+ {t:'المحفظة والمخاطر',ic:'chart',p:[['port.view','المحفظة والمخاطر: التقارير والتوزيع والتنبيهات والاستثناءات','chart'],['port.promise','تسجيل وعود السداد ومتابعتها','check'],['risk.manage','تعديل درجات المخاطرة والتسعير','edit'],['port.capital','تعديل رأس المال والأسهم لكل فرع','edit']]}];
 var PALL=[].concat.apply([],PG.map(function(g){return g.p.map(function(x){return x[0]})}));
 function can(k){return S.me&&S.me.role=='system_admin'||(S.perms||[]).indexOf(k)>=0}
 function canAny(a){return a.some(can)}
@@ -1818,9 +1818,40 @@ function rgBox(g,inForm){if(!g||!g.grade)return '';var col={A:'var(--gn)',B:'#8b
  ((g.knockouts||[]).length?'<div style="margin-top:6px;color:var(--am)"><b>أسباب تنزّل الدرجة لـ D:</b> '+g.knockouts.map(esc).join(' · ')+'</div>':'')+
  '<details'+(inForm?'':' open')+' style="margin-top:6px"><summary>تفاصيل الحساب</summary><ul style="margin:4px 0">'+(g.reasons||[]).map(function(r){return '<li>'+esc(r)+'</li>'}).join('')+'</ul></details>'+
  (inForm?'<div class="hint">ده اقتراح من سياسة الائتمان. لو العقد خالف الشروط وكان «التطبيق» مفعّل، هيتسجل استثناء.</div>':'')+'</div>'}
+function swCell(lb,val,bg,fg,big,id){return '<div style="flex:1;min-width:120px;border-radius:8px;overflow:hidden;border:1px solid rgba(0,0,0,.15)"><div style="background:'+bg+';color:'+fg+';font-weight:700;padding:6px 8px;text-align:center">'+lb+'</div><div'+(id?' id="'+id+'"':'')+' style="background:#fff;color:#111;font-size:'+(big?'1.45em':'1.25em')+';font-weight:800;padding:8px;text-align:center" dir="ltr">'+val+'</div></div>'}
+function swSum(B){var z={capital:0,shares:0,expected:0,outstanding:0,sw_total:0,actual:0,profit:0,sw_n:0,reg_n:0,reg_coll:0,sw_coll:0,total_coll:0,month_coll:0};B.forEach(function(b){Object.keys(z).forEach(function(k){z[k]+=+b[k]||0})});return z}
+async function pSw(){var w=$('#portv'),r=await sb.rpc('port_profit');if(r.error)throw r.error;var D=r.data,B=(D.branches||[]).filter(function(b){return b.reg_n+b.sw_n>0||+b.capital>0}),sel=S.pSwB||'';
+ if(sel&&!B.some(function(b){return b.id==sel}))sel='';var one=sel?B.filter(function(b){return b.id==sel})[0]:null,x=one||swSum(B),ed=D.can_edit&&!!one;
+ var nn=function(v){return (+v<0?'-':'')+n(Math.abs(Math.round(+v||0)))};
+ var ex=Math.max(0,x.month_coll-x.total_coll),pc=x.total_coll>0?Math.round(x.month_coll/x.total_coll*1000)/10+'%':'—';
+ w.innerHTML='<div class="card"><div class="f"><div><label for="pswb">الفرع</label><select id="pswb"><option value="">كل الفروع (مجمّع)</option>'+B.map(function(b){return '<option value="'+b.id+'"'+(sel==b.id?' selected':'')+'>'+esc(b.name)+'</option>'}).join('')+'</select></div></div>'+
+  '<div style="background:#2e9e2e;color:#fff;text-align:center;font-size:1.4em;font-weight:800;padding:8px;border-radius:8px;margin-top:10px">معرض الأنوار '+(one?'— '+esc(one.name):'— كل الفروع')+'</div>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
+   swCell('رأس المال',ed?'<input id="pswc" type="text" inputmode="decimal" value="'+(+x.capital||'')+'" style="text-align:center;font-weight:800;max-width:150px">':nn(x.capital),'#1e6b3a','#fff')+
+   swCell('الأسهم',ed?'<input id="psws" type="text" inputmode="decimal" value="'+(+x.shares||'')+'" style="text-align:center;font-weight:800;max-width:90px">':nn(x.shares),'#e57368','#fff')+
+   swCell('المتوقع',nn(x.expected),'#1e6b3a','#fff')+swCell('الفعلي',nn(x.actual),'#e0533f','#fff')+swCell('الأرباح','<span style="color:'+(x.profit<0?'#c62828':'#1b7d1b')+'">'+nn(x.profit)+'</span>','#f2c744','#222')+
+   (+x.shares>0?swCell('ربح السهم',nn(x.profit/x.shares),'#f2c744','#222'):'')+'</div>'+
+  (ed?'<div class="pay"><button class="btn am" id="pswsv">حفظ رأس المال والأسهم</button></div>':'')+
+  '<p class="hint">المتوقع = رأس المال × 1.5 · الفعلي = كل المبالغ اللي لينا بره ('+nn(x.outstanding)+') ناقص إجمالي السواقط · الأرباح = الفعلي − المتوقع</p>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
+   swCell('التحصيل المتوقع (المنتظمين)',nn(x.reg_coll)+'<div class="hint" style="font-size:.55em;font-weight:400">'+x.reg_n+' بيعة منتظمة</div>','#127a6e','#fff',1)+
+   swCell('تحصيل السواقط',nn(x.sw_coll)+'<div class="hint" style="font-size:.55em;font-weight:400">'+x.sw_n+' بيعة ساقطة</div>','#b4542a','#fff',1)+
+   swCell('إجمالي التحصيل المتوقع',nn(x.total_coll),'#2e9e2e','#fff',1)+
+   swCell('إجمالي السواقط',nn(x.sw_total),'#8b1a1a','#fff',1)+'</div>'+
+  '<div style="margin-top:10px;border-radius:8px;overflow:hidden;border:1px solid rgba(0,0,0,.15)"><div style="background:#f6d9a8;color:#222;font-weight:800;text-align:center;padding:6px">التحصيل الفعلي — التارجت الشهر ده ('+esc(D.month)+')</div>'+
+   '<div style="display:flex;gap:8px;flex-wrap:wrap;padding:8px;background:rgba(127,127,127,.06)">'+
+   swCell('الفعلي للمعرض',nn(x.month_coll),'#f4b183','#222')+swCell('المتوقع',nn(x.total_coll),'#c9c3ef','#222')+swCell('الزائد',nn(ex),'#c9c3ef','#222')+swCell('النسبة',pc,'#127a6e','#f2c744')+'</div></div>'+
+  '<p class="hint">ساقطة = بيعة عليها قسط متأخر وآخر دفعة فيها من 90 يوم أو أكتر. التحصيل المتوقع = لو كل بيعة دفعت قسط واحد في الشهر.</p></div>'+
+  '<div class="card"><div class="pay" style="justify-content:space-between"><h3 style="margin:0">البيعات</h3><button class="btn" id="pswl">'+(S.pSwL?'إخفاء الجدول':'عرض جدول البيعات')+'</button></div><div id="pswt"></div></div>';
+ $('#pswb').onchange=function(){S.pSwB=this.value;pSw()};
+ $('#pswl').onclick=function(){S.pSwL=!S.pSwL;pSw()};
+ if(ed)$('#pswsv').onclick=async function(){var cp=knum('pswc'),sh=knum('psws');if(cp==null||isNaN(cp)||sh==null||isNaN(sh))return msg('اكتب رأس المال وعدد الأسهم',1);this.disabled=true;var y=await sb.rpc('port_capital_save',{p_branch:one.id,p_capital:cp,p_shares:sh});this.disabled=false;if(y.error)return msg(em(y.error),1);msg('تم الحفظ');pSw()};
+ if(S.pSwL){var tl=$('#pswt');tl.innerHTML='<p class="hint">جارٍ التحميل…</p>';var q=await sb.rpc('port_branch_rows',{p_branch:sel||null});if(q.error){tl.innerHTML='<div class="alert bad">'+esc(em(q.error))+'</div>';return}var R=q.data||[];
+  tl.innerHTML='<div class="wrap"><table><thead><tr><th>الكود</th><th>العميل</th>'+(sel?'':'<th>الفرع</th>')+'<th style="background:#2e9e2e;color:#fff">الشهور</th><th style="background:#2e9e2e;color:#fff">القسط</th><th style="background:#2e9e2e;color:#fff">الإجمالي</th><th style="background:#f6d9a8;color:#222">قسط السواقط</th><th style="background:#f6d9a8;color:#222">إجمالي السواقط</th><th>آخر دفعة</th></tr></thead><tbody>'+
+   R.map(function(z){return '<tr'+(z.sw?' style="background:rgba(246,217,168,.25)"':'')+'><td><b>'+esc(z.code||'—')+'</b></td><td>'+esc(z.full_name)+(z.status=='legal'?' <span class="hint">(قضايا)</span>':'')+'</td>'+(sel?'':'<td>'+esc(z.branch||'')+'</td>')+'<td>'+z.months_left+'</td><td>'+(z.sw?'—':nn(z.inst))+'</td><td>'+(z.sw?'—':nn(z.balance))+'</td><td>'+(z.sw?nn(z.inst):'—')+'</td><td>'+(z.sw?'<b>'+nn(z.balance)+'</b>':'—')+'</td><td>'+(z.last_pay?esc(z.last_pay):'—')+'</td></tr>'}).join('')+'</tbody></table></div>'}}
 async function vPort(){
  var v=$('#v'),T=[],pv=can('port.view');
- if(pv){T.push(['ov','نظرة عامة']);T.push(['brk','التوزيع']);T.push(['roll','الانتقال بين المراحل']);T.push(['vint','حسب شهر البيع'])}
+ if(pv){T.push(['sw','السواقط والأرباح والتارجت']);T.push(['ov','نظرة عامة']);T.push(['brk','التوزيع']);T.push(['roll','الانتقال بين المراحل']);T.push(['vint','حسب شهر البيع'])}
  if(pv||can('port.promise')||can('coll.pay'))T.push(['prom','وعود السداد']);
  if(pv){T.push(['alert','تنبيهات المخاطر']);T.push(['exc','الاستثناءات'])}
  if(pv||can('risk.manage'))T.push(['risk','درجات المخاطرة والتسعير']);
@@ -1830,7 +1861,7 @@ async function vPort(){
  v.onclick=function(e){var b=e.target.closest('button');if(b&&b.getAttribute('data-pt')){S.pTab=b.getAttribute('data-pt');vPort()}};
  v.onchange=function(e){if(e.target.id=='porg'){S.pOrg=e.target.value;pTab()}else if(e.target.id=='pdim'){S.pDim=e.target.value;pTab()}else if(e.target.id=='ppst'){S.pPst=e.target.value;pTab()}};
  return pTab()}
-function pTab(){return ({ov:pOv,brk:pBrk,roll:pRoll,vint:pVint,prom:pProm,alert:pAlert,exc:pExc,risk:pRisk})[S.pTab]()}
+function pTab(){return ({sw:pSw,ov:pOv,brk:pBrk,roll:pRoll,vint:pVint,prom:pProm,alert:pAlert,exc:pExc,risk:pRisk})[S.pTab]()}
 async function pOv(){var w=$('#portv'),r=await sb.rpc('port_overview',{p_origin:S.pOrg||'all',p_dim:null});if(r.error)throw r.error;var d=r.data,t=d.total,bk={},mx=0;
  (d.buckets||[]).forEach(function(b){bk[b.b]=b;if(+b.balance>mx)mx=+b.balance});
  var kp=function(lb,val,sub,col){return '<div class="card" style="flex:1;min-width:150px;margin:0"><div class="hint">'+lb+'</div><div style="font-size:1.5em;font-weight:700'+(col?';color:'+col:'')+'">'+val+'</div>'+(sub?'<div class="hint">'+sub+'</div>':'')+'</div>'};
