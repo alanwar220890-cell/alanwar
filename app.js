@@ -32,7 +32,10 @@ var PALL=[].concat.apply([],PG.map(function(g){return g.p.map(function(x){return
 function can(k){return S.me&&S.me.role=='system_admin'||(S.perms||[]).indexOf(k)>=0}
 function canAny(a){return a.some(can)}
 function effPerms(p){if(!p)return [];if(p.role=='system_admin')return PALL.slice();return p.perms||(S.pdef&&S.pdef[p.role])||[]}
-function pcan(p,k){return effPerms(p).indexOf(k)>=0}
+function pcan(p,k){var r=effPerms(p);if(r.indexOf(k)>=0)return true;
+ if(k=='all_branches'&&p&&p.branch_id)return (S.branchesAll||[]).some(function(b){return b.id==p.branch_id&&b.is_hq});
+ if(/^con\.(view|edit|edit_inst|edit_months|edit_date|edit_guar|edit_zone|notes|manual)$/.test(k))return r.indexOf('con.edit_all')>=0;
+ return false}
 function brList(){return pickBr()?S.branches:S.branches.filter(function(b){return b.id==S.me.branch_id})}
 function staffList(b){return S.profiles.filter(function(p){return p.active&&(!b||!p.branch_id||p.branch_id==b||pcan(p,'all_branches'))})}
 function pickBr(){return can('all_branches')||!S.me.branch_id}
@@ -874,7 +877,7 @@ async function vCon(md){var Q=md==='q'&&vCon._r&&$('#conlist');
 /* ---------- التحصيل: تسجيل بتاريخ يدوي + عرض العقد ---------- */
 var ICO_CASH='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-3px"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/></svg>';
 function legalStaff(b){return S.profiles.filter(function(p){return p.active&&pcan(p,'legal.work')&&(!b||!p.branch_id||p.branch_id==b||pcan(p,'all_branches'))})}
-function lgPick(id,b,sel){var L=legalStaff(b),law=L.filter(function(p){return p.role=='lawyer'||p.role=='proc_lawyer'}),oth=L.filter(function(p){return law.indexOf(p)<0}),ch=function(p){var on=sel&&sel.indexOf(p.id)>=0;return '<label class="pchip"><input type="checkbox" class="lgpk" data-g="'+id+'" value="'+p.id+'"'+(on?' checked data-t="'+sel.indexOf(p.id)+'"':'')+' style="width:auto"> '+esc(p.full_name)+(law.indexOf(p)<0?' <span class="hint">('+esc(RL[p.role]||'')+')</span>':'')+'</label>'};
+function lgPick(id,b,sel){var L=legalStaff(b),law=L.filter(function(p){return p.role=='lawyer'||p.role=='proc_lawyer'}),oth=L.filter(function(p){return law.indexOf(p)<0}),ch=function(p){var on=sel&&sel.indexOf(p.id)>=0;return '<label class="pchip"><input type="checkbox" class="lgpk" data-g="'+id+'" value="'+p.id+'"'+(on?' checked data-t="'+sel.indexOf(p.id)+'"':'')+' style="width:auto"> '+esc(p.full_name)+' <span class="hint">('+esc(RL[p.role]||'')+')</span></label>'};
  return '<div id="'+id+'" style="width:100%"><b>⚖️ المحامين</b> <span class="hint">— اختار واحد أو أكتر. أول واحد تختاره هو المسؤول الأساسي، والباقيين بيتابعوا معاه وكلهم بيشوفوا البيعة.</span><div class="pay" style="margin:4px 0">'+(law.map(ch).join('')||'<span class="hint">مفيش محامين متسجلين</span>')+'</div>'+(oth.length?'<details><summary class="hint">موظفين تانيين ليهم صلاحية الشؤون ('+oth.length+')</summary><div class="pay" style="margin:4px 0">'+oth.map(ch).join('')+'</div></details>':'')+'<div class="hint" data-lgh="'+id+'"></div></div>'}
 function lgPicked(id){var a=[].slice.call(document.querySelectorAll('.lgpk[data-g="'+id+'"]:checked'));a.sort(function(x,y){return (+x.dataset.t||0)-(+y.dataset.t||0)});return a.map(function(x){return x.value})}
 document.addEventListener('change',function(e){var t=e.target;if(!t.classList||!t.classList.contains('lgpk'))return;e.stopPropagation();var g=t.getAttribute('data-g');if(t.checked)t.dataset.t=Date.now();else delete t.dataset.t;var P=lgPicked(g),h=document.querySelector('[data-lgh="'+g+'"]');if(h)h.innerHTML=P.length?'المسؤول الأساسي: <b>'+esc(un(P[0]))+'</b>'+(P.length>1?' · بيتابع معاه: '+P.slice(1).map(function(x){return esc(un(x))}).join('، '):''):''},true);
