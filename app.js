@@ -290,7 +290,7 @@ var CU_CATS={all:'الكل',active:'ساري (عليه أقساط)',late:'متأ
 var CU_HEAD=['كود العميل','الاسم','الهاتف','الرقم القومي','العنوان','المنطقة','نوع السكن','الدخل الشهري','الفرع','موافقة تسويق'];
 function knum(id){var e=$('#'+id);if(!e)return null;var v=cuDig(e.value).replace(/[٫,]/g,'.').replace(/[^0-9.]/g,'');return v===''?null:+v}
 function cuDig(s){return String(s==null?'':s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)})}
-function cuNorm(s){return String(s==null?'':s).replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ة/g,'ه').replace(/[\u0640\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/([^\sهاي]) (الدين|الله)(?= |$)/g,'$1$2').replace(/(\S[هاي])(الدين|الله)(?= |$)/g,'$1 $2')}
+function cuNorm(s){return String(s==null?'':s).replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ة/g,'ه').replace(/[\u0640\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(\S+?)(الدين|الله)(?= |$)/g,function(m0,a1,w,t2){return a1+(w=='عبد'||w=='ابو'?w+t2:w+' '+t2)})}
 function cuWords(s){return String(s||'').trim().replace(/(^|\s)(عبد|ابو|أبو)(?=ال)/g,'$1$2 ').replace(/(\S{2,})(الدين|الله)(?=\s|$)/g,'$1 $2').split(/\s+/).filter(Boolean).length}
 function cuQ(v){v=v==null?'':String(v);return /[",\n\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function cuParse(text){
