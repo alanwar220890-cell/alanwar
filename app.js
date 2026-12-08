@@ -2124,7 +2124,7 @@ function vcCan(){return !!(window.SpeechRecognition||window.webkitSpeechRecognit
 function vcTtsCan(){return 'speechSynthesis' in window}
 function vcMicBtn(id){return vcCan()?'<button type="button" class="btn" id="'+id+'" title="اتكلم بدل ما تكتب">🎤</button>':''}
 function vcAutoTxt(){return VC.auto?'🔊 قراءة الردود بصوت: شغالة':'🔇 قراءة الردود بصوت: مقفولة'}
-function vcBar(){return vcTtsCan()?'<div class="pay" style="justify-content:flex-start;margin-top:6px"><button type="button" class="btn sm" data-vcauto="1">'+vcAutoTxt()+'</button><button type="button" class="btn sm" data-hush="1">⏹ وقّف الصوت</button></div>':''}
+function vcBar(){return true?'<div class="pay" style="justify-content:flex-start;margin-top:6px"><button type="button" class="btn sm" data-vcauto="1">'+vcAutoTxt()+'</button><button type="button" class="btn sm" data-hush="1">⏹ وقّف الصوت</button></div>':''}
 function vcListen(btn,inp,done){if(VC.rec){try{VC.rec.stop()}catch(e){}return}
  var R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return msg('المتصفح ده مش بيدعم الكلام بالصوت. جرّب Chrome',1);vcHush();
  var r=new R();r.lang='ar-EG';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;var base=(inp.value||'').trim(),fin='';VC.rec=r;btn.classList.add('am');btn.textContent='⏺ بيسمعك…';
@@ -2134,12 +2134,32 @@ function vcListen(btn,inp,done){if(VC.rec){try{VC.rec.stop()}catch(e){}return}
  try{r.start()}catch(e){VC.rec=null;btn.classList.remove('am');btn.textContent='🎤'}}
 function vcClean(t){return String(t||'').replace(/```[\s\S]*?```/g,' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[#*_`>|]/g,' ').replace(/-{3,}/g,' ').replace(/🔊/g,'').replace(/[ \t]+/g,' ').trim()}
 function vcVoice(){var V=[];try{V=speechSynthesis.getVoices()||[]}catch(e){}return V.filter(function(v){return /ar[-_]EG/i.test(v.lang)})[0]||V.filter(function(v){return /^ar/i.test(v.lang)})[0]||null}
-function vcSay(t){if(!vcTtsCan())return;vcHush();var txt=vcClean(t);if(!txt)return;var v=vcVoice(),P=txt.match(/[^.!؟?\n،]{1,180}[.!؟?\n،]?/g)||[txt];
- P.forEach(function(p){p=p.trim();if(!p)return;var u=new SpeechSynthesisUtterance(p);u.lang=v?v.lang:'ar-EG';if(v)u.voice=v;u.rate=1;speechSynthesis.speak(u)})}
-function vcHush(){try{if(vcTtsCan())speechSynthesis.cancel()}catch(e){}}
-try{if(vcTtsCan()){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){}}}catch(e){}
+/* قراءة الردود بصوت: صوت طبيعي من السيرفر (Gemini TTS) وبديل صوت المتصفح.
+   الموبايل (خصوصًا آيفون) مش بيسمح بتشغيل صوت بعد رد متأخر غير لو الصوت "اتفتح" بلمسة — فبنفتحه مع أول لمسة. */
+var TT={el:null,gen:0,unl:false,srv:true,su:false};
+function ttWav(pcm,rate){var n=pcm.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=function(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(var i=0;i<n;i++)v.setInt16(44+i*2,pcm[i],true);return new Blob([b],{type:'audio/wav'})}
+function ttEl(){if(!TT.el){TT.el=new Audio();TT.el.preload='auto';TT.el.setAttribute('playsinline','')}return TT.el}
+function ttUnlock(){if(TT.unl)return;try{var a=ttEl();a.src=URL.createObjectURL(ttWav(new Int16Array(240),24000));var p=a.play();if(p&&p.then)p.then(function(){TT.unl=true}).catch(function(){})}catch(e){}
+ try{if(vcTtsCan()&&!TT.su){var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);TT.su=true}}catch(e){}}
+document.addEventListener('pointerdown',function(){if(VC.auto)ttUnlock()},true);
+document.addEventListener('keydown',function(e){if(VC.auto&&e.key=='Enter')ttUnlock()},true);
+function ttChunks(t){var P=t.match(/[^.!؟?\n]+[.!؟?\n]*/g)||[t],out=[],cur='';P.forEach(function(p){p=p.trim();if(!p)return;if((cur+' '+p).length>360&&cur){out.push(cur);cur=p}else cur=cur?cur+' '+p:p});if(cur)out.push(cur);
+ var o2=[];out.forEach(function(c){while(c.length>500){var k=c.lastIndexOf('،',480);if(k<200)k=c.lastIndexOf(' ',480);if(k<200)k=480;o2.push(c.slice(0,k+1));c=c.slice(k+1)}if(c.trim())o2.push(c.trim())});return o2}
+async function ttGet(t,g){var x=await sb.functions.invoke('ai-tts',{body:{text:t,voice:VC.voice||'Kore'}});if(g!==TT.gen)return null;var d=x.data||{};if(x.error||!d.audio)throw new Error(d.error||'tts');
+ var by=b64ToBytes(d.audio),mime=String(d.mime||'');if(/wav|mpeg|mp3|ogg/i.test(mime))return URL.createObjectURL(new Blob([by],{type:mime.split(';')[0]}));
+ var pcm=new Int16Array(by.buffer,by.byteOffset,Math.floor(by.byteLength/2));return URL.createObjectURL(ttWav(pcm,+d.rate||24000))}
+function ttPlay(url,g){return new Promise(function(res){if(g!==TT.gen)return res();var a=ttEl(),done=function(){a.onended=a.onerror=null;try{URL.revokeObjectURL(url)}catch(e){}res()};a.onended=done;a.onerror=done;a.src=url;var p=a.play();if(p&&p.catch)p.catch(function(){done();TT.blocked=true})})}
+async function vcSay(t){vcHush();var txt=vcClean(t);if(!txt)return;var g=TT.gen,C=ttChunks(txt);
+ if(TT.srv){try{var next=ttGet(C[0],g);for(var i=0;i<C.length;i++){var url=await next;if(g!==TT.gen)return;next=i+1<C.length?ttGet(C[i+1],g):null;if(next)next.catch(function(){});await ttPlay(url,g);if(TT.blocked){TT.blocked=false;msg('دوس على أي مكان في الشاشة مرة علشان المتصفح يسمح بالصوت، وبعدين دوس 🔊 جنب الرد',1);return}}return}
+  catch(e){if(g!==TT.gen)return;if(/no_key|no_model/.test(String(e&&e.message)))TT.srv=false;C=C.slice(i||0)}}
+ vcSayBrowser(C.join(' '),g)}
+function vcSayBrowser(txt,g){if(!vcTtsCan())return;var v=vcVoice(),P=txt.match(/[^.!؟?\n،]{1,180}[.!؟?\n،]?/g)||[txt];
+ P.forEach(function(p){p=p.trim();if(!p)return;var u=new SpeechSynthesisUtterance(p);u.lang=v?v.lang:'ar-EG';if(v)u.voice=v;u.rate=1;speechSynthesis.speak(u)});
+ clearInterval(TT.ka);TT.ka=setInterval(function(){if(g!==TT.gen||!speechSynthesis.speaking)return clearInterval(TT.ka);speechSynthesis.pause();speechSynthesis.resume()},10000)}
+function vcHush(){TT.gen++;try{if(TT.el){TT.el.pause();TT.el.removeAttribute('src');TT.el.load()}}catch(e){}clearInterval(TT.ka);try{if(vcTtsCan())speechSynthesis.cancel()}catch(e){}}
+try{if(vcTtsCan()){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){speechSynthesis.getVoices()}}}catch(e){}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-vcauto],[data-saysel],[data-hush]');if(!b)return;
- if(b.hasAttribute('data-vcauto')){VC.auto=!VC.auto;try{localStorage.setItem('vc_auto',VC.auto?'1':'0')}catch(x){}document.querySelectorAll('[data-vcauto]').forEach(function(z){z.textContent=vcAutoTxt()});if(!VC.auto)vcHush();return}
+ if(b.hasAttribute('data-vcauto')){VC.auto=!VC.auto;if(VC.auto){TT.unl=false;ttUnlock();vcSay('تمام، هقرا الردود بصوت.')}try{localStorage.setItem('vc_auto',VC.auto?'1':'0')}catch(x){}document.querySelectorAll('[data-vcauto]').forEach(function(z){z.textContent=vcAutoTxt()});if(!VC.auto)vcHush();return}
  if(b.hasAttribute('data-hush'))return vcHush();
  var el=document.querySelector(b.getAttribute('data-saysel'));if(el)vcSay(el.innerText)});
 
