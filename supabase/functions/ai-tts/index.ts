@@ -59,7 +59,8 @@ Deno.serve(async (req) => {
       const r = await fetch(`${GB}/models/${model}:generateContent`, {
         method: 'POST', headers: { 'x-goog-api-key': gkey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: 'اقرا الكلام ده بصوت طبيعي وواضح باللهجة المصرية، من غير ما تزود أو تشيل أي كلمة:\n' + text }] }],
+          // النص لوحده من غير أي تعليمات — أي تعليمات هنا الموديل بيقراها بصوت
+          contents: [{ parts: [{ text }] }],
           generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
         }),
       });
