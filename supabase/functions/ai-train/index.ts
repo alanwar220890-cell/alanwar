@@ -110,7 +110,8 @@ ${pb.stats ? 'أرقام أداء أفضل موظف (للاسترشاد): ' + St
         const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;
         if (!r.ok) { last = String(j?.error?.message || r.status); if (/demand|overload|unavailable|503|429/i.test(last)) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } if (json && /response_format|json/i.test(last)) { delete body.response_format; json = false; continue; } break; }
         txt = j.choices?.[0]?.message?.content || '';
-        admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + model + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
+        if (!txt && j.choices?.[0]?.finish_reason === 'length') { if (prov === 'openai') body.max_completion_tokens *= 2; else body.max_tokens *= 2; last = 'الرد اتقطع'; }
+        await admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + model + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
       }
       if (!txt) throw new Error(/demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
       return txt;
@@ -168,7 +169,8 @@ ${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : (exam ? 'المم
 ## نصيحة واحدة يركز عليها المرة الجاية` }];
     }
     else msgs = [{ role: 'system', content: base + '\nجاوب على سؤال الموظف عن الشغل بناء على المنهج.' }, ...hist];
-    let txt = await llm(msgs, action === 'roleplay' ? 400 : 2500);
+    // موديلات التفكير بتصرف جزء من الحد في التفكير، فالحد القليل كان بيرجّع رد فاضي في المحاكاة
+    let txt = await llm(msgs, action === 'roleplay' ? 2500 : 4000);
     let score: number | null = null;
     if (action === 'evaluate') {
       const m = txt.match(/SCORE\s*[:：]\s*(\d+(?:\.\d+)?)/i) || txt.match(/(\d+(?:\.\d+)?)\s*(?:\/|من)\s*10/);
