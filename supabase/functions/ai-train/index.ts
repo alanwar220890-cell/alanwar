@@ -39,6 +39,21 @@ async function liveToken(gkey: string, model: string, sys: string, voice: string
   if (!r.ok) { r = await mk(base); locked = false; }
   return { ...r, locked, firstErr, setup };
 }
+// موديلات flash المتاحة على حساب جوجل (كل موديل ليه حد يومي مجاني منفصل)، من الأحدث للأقدم
+let FLASH_CACHE: { at: number; list: string[] } | null = null;
+async function flashModels(gkey: string): Promise<string[]> {
+  if (FLASH_CACHE && Date.now() - FLASH_CACHE.at < 3600_000) return FLASH_CACHE.list;
+  try {
+    const r = await fetch(`${GB}/openai/models`, { headers: { Authorization: `Bearer ${gkey}` } });
+    const j = await r.json();
+    const ids: string[] = (j?.data || []).map((x: any) => String(x.id || '').replace(/^models\//, ''))
+      .filter((x: string) => /flash/i.test(x) && !/image|tts|audio|live|embed|vision|thinking|exp|preview|transcribe|translate|robotics/i.test(x));
+    const ver = (x: string) => parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+    ids.sort((a, b) => ver(b) - ver(a) || (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0));
+    FLASH_CACHE = { at: Date.now(), list: ids.slice(0, 10) };
+  } catch (_) { FLASH_CACHE = { at: Date.now() - 3000_000, list: [] }; }
+  return FLASH_CACHE.list;
+}
 function jsonOf(t: string): any { try { return JSON.parse(t); } catch { const m = t.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch { /* */ } } } return null; }
 
 Deno.serve(async (req) => {
@@ -53,6 +68,17 @@ Deno.serve(async (req) => {
       const { data: cfg } = await admin.rpc('push_cfg');
       if (!cfg?.hook || hook !== cfg.hook) return out(403, { error: 'forbidden' });
       if (!gkey) return out(200, { gemini: false });
+      const pb0 = await req.json().catch(() => ({}));
+      if (pb0.probe === 'llm') {
+        const ML = [...new Set(['gemini-3.8-flash', ...(await flashModels(gkey))])], tried: string[] = [];
+        for (const m of ML) {
+          const r = await fetch(`${GB}/openai/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${gkey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m, messages: [{ role: 'user', content: 'قول أهلا بس' }], max_tokens: 400, reasoning_effort: 'low' }) });
+          const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;
+          tried.push(m + ':' + r.status);
+          if (r.ok && j.choices?.[0]?.message?.content) return out(200, { ok: m, tried, reply: j.choices[0].message.content });
+        }
+        return out(200, { ok: null, tried });
+      }
       const L = await liveModels(gkey); const m = L[0];
       const t = m ? await liveToken(gkey, m, 'test', 'Puck') : null;
       return out(200, { gemini: true, live_models: L.slice(0, 12), chosen: m || null, token_ok: !!t?.ok, locked: t?.locked, firstErr: t?.firstErr, status: t?.status, err: t?.ok ? null : JSON.stringify(t?.j || {}).slice(0, 600) });
@@ -100,20 +126,27 @@ ${pb.stats ? 'أرقام أداء أفضل موظف (للاسترشاد): ' + St
     const prov = c.provider === 'openai' && okey ? 'openai' : c.provider === 'gemini' && gkey ? 'gemini' : (gkey ? 'gemini' : 'openai');
     const key = prov === 'openai' ? okey! : gkey!, ep = prov === 'openai' ? 'https://api.openai.com/v1/chat/completions' : `${GB}/openai/chat/completions`;
     const model = (prov === 'openai' ? c.model : c.gemini_model) || (prov === 'openai' ? 'gpt-5.4-mini' : 'gemini-3.8-flash');
+    // لو الموديل خلص حده اليومي المجاني أو عليه ضغط، نجرّب الموديل اللي بعده تلقائيًا
+    const models: string[] = prov === 'gemini' ? [...new Set([model, ...(await flashModels(gkey!))])] : [model];
+    let mi = 0;
+    const busy = (st: number, m: string) => st === 429 || st === 500 || st === 503 || st === 404 || /demand|overload|unavailable|not found|not supported|no longer|exhausted|quota/i.test(m);
     const llm = async (msgs: any[], maxT: number, json = false) => {
-      const body: any = { model, messages: msgs };
+      const body: any = { model: models[mi], messages: msgs };
       if (prov === 'openai') body.max_completion_tokens = maxT; else { body.max_tokens = maxT; body.reasoning_effort = 'low'; }
       if (json) body.response_format = { type: 'json_object' };
       let txt = '', last = '';
-      for (let i = 0; i < 3 && !txt; i++) {
+      for (let i = 0; i < models.length + 3 && !txt; i++) {
+        body.model = models[mi];
         const r = await fetch(ep, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const j0 = await r.json().catch(() => ({})); const j = Array.isArray(j0) ? j0[0] : j0;
-        if (!r.ok) { last = String(j?.error?.message || r.status); if (/demand|overload|unavailable|503|429/i.test(last)) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } if (json && /response_format|json/i.test(last)) { delete body.response_format; json = false; continue; } break; }
+        if (!r.ok) { last = String(j?.error?.message || r.status);
+          if (prov === 'gemini' && busy(r.status, last) && mi < models.length - 1) { mi++; continue; }
+          if (/demand|overload|unavailable|503/i.test(last) && i < 2) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } if (json && /response_format|json/i.test(last)) { delete body.response_format; json = false; continue; } break; }
         txt = j.choices?.[0]?.message?.content || '';
         if (!txt && j.choices?.[0]?.finish_reason === 'length') { if (prov === 'openai') body.max_completion_tokens *= 2; else body.max_tokens *= 2; last = 'الرد اتقطع'; }
-        await admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + model + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
+        await admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + models[mi] + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
       }
-      if (!txt) throw new Error(/demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
+      if (!txt) throw new Error(/quota|exhausted|per day/i.test(last) ? 'الحد اليومي المجاني لكل موديلات جوجل المتاحة خلص النهارده. جرّب بكرة، أو فعّل الدفع في حساب Google AI Studio عشان يشتغل من غير حد.' : /demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
       return txt;
     };
     const hist = (Array.isArray(b.messages) ? b.messages : []).slice(-40).map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
