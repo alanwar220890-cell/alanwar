@@ -2170,15 +2170,15 @@ function bytesToB64(u){var s='';for(var i=0;i<u.length;i+=0x8000)s+=String.fromC
 async function liveStart(opt,ui){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.WebSocket)throw new Error('المتصفح ده مش بيدعم المكالمات الصوتية');
  var AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('المتصفح ده مش بيدعم الصوت');
- // آيفون: الصوت لازم يتفتح بلمسة، والمايك بيوقف أي AudioContext اتعمل قبله — فبنستخدم واحد بس ونرجّعه يشتغل بعد المايك
- try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
- var ctx=new AC(),inCtx=ctx,outCtx=ctx;try{ctx.resume()}catch(e){}try{var b0=ctx.createBuffer(1,1,22050),s0=ctx.createBufferSource();s0.buffer=b0;s0.connect(ctx.destination);s0.start(0)}catch(e){}
- var stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){try{ctx.close()}catch(x){}throw new Error('اسمح للبرنامج يستخدم المايك علشان المكالمة تشتغل (من إعدادات المتصفح ← الميكروفون)')}
- try{await ctx.resume()}catch(e){}
+ // آيفون: لو الـ AudioContext اتعمل قبل المايك، المايك بيدّي سكوت والصوت بيفضل مقفول.
+ // الصح: نفتح المايك الأول، وبعدها نعمل الـ AudioContext (سفاري بيسمح بالصوت طول ما المايك شغال)
+ var stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){throw new Error('اسمح للبرنامج يستخدم المايك علشان المكالمة تشتغل (من إعدادات المتصفح ← الميكروفون)')}
+ var ctx=new AC(),inCtx=ctx,outCtx=ctx;try{await ctx.resume()}catch(e){}
+ try{var b0=ctx.createBuffer(1,1,22050),s0=ctx.createBufferSource();s0.buffer=b0;s0.connect(ctx.destination);s0.start(0)}catch(e){}
  ctx.onstatechange=function(){if(LV&&!LV.closed&&ctx.state!=='running'&&ctx.state!=='closed'){try{ctx.resume()}catch(e){}}};
  ui.status('⏳ بيجهز المكالمة…');
  var x=await sb.functions.invoke('ai-train',{body:{action:'live_token',mode:opt.mode,role:opt.role,topic:opt.topic,voice:opt.voice}}),er=await fnErr(x),d=x.data||{};
- if(er||d.error||!d.token){stream.getTracks().forEach(function(t){t.stop()});inCtx.close();outCtx.close();throw new Error(er||d.error||'معرفتش أبدأ المكالمة')}
+ if(er||d.error||!d.token){stream.getTracks().forEach(function(t){t.stop()});try{ctx.close()}catch(z){}throw new Error(er||d.error||'معرفتش أبدأ المكالمة')}
  var L={stream:stream,inCtx:inCtx,outCtx:outCtx,ctx:ctx,tr:[],cur:{user:'',assistant:''},closed:false,playAt:0,srcs:[],started:Date.now(),lvl:0,heard:0,spoke:0};LV=L;
  var ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(d.token));L.ws=ws;
  function flush(r){if(L.cur[r].trim()){L.tr.push({role:r,content:L.cur[r].trim()});ui.line(r,L.cur[r].trim(),true)}L.cur[r]=''}
@@ -2188,15 +2188,19 @@ async function liveStart(opt,ui){
   for(var i=0;i<n;i++)f[i]=dv.getInt16(i*2,true)/32768;
   var buf=outCtx.createBuffer(1,n,r);buf.getChannelData(0).set(f);var s=outCtx.createBufferSource();s.buffer=buf;s.connect(outCtx.destination);
   if(outCtx.state!=='running'){try{outCtx.resume()}catch(e){}}L.spoke++;var t=Math.max(outCtx.currentTime+0.04,L.playAt);s.start(t);L.playAt=t+buf.duration;L.srcs.push(s);s.onended=function(){L.srcs=L.srcs.filter(function(z){return z!==s})}}
- function mic(){var src=inCtx.createMediaStreamSource(stream),proc=inCtx.createScriptProcessor(4096,1,1),rate=inCtx.sampleRate,g=inCtx.createGain();g.gain.value=0;
+ function mic(){if(L.proc){try{L.proc.disconnect();L.src.disconnect()}catch(e){}}var src=inCtx.createMediaStreamSource(stream),proc=inCtx.createScriptProcessor(4096,1,1),rate=inCtx.sampleRate,g=inCtx.createGain();g.gain.value=0;
   proc.onaudioprocess=function(e){if(ws.readyState!==1)return;var a=e.inputBuffer.getChannelData(0),ratio=rate/16000,n=Math.floor(a.length/ratio),o=new DataView(new ArrayBuffer(n*2)),sq=0;
    for(var i=0;i<n;i++){var a0=Math.floor(i*ratio),a1=Math.min(a.length,Math.floor((i+1)*ratio)),sm=0,c=0;for(var j=a0;j<a1;j++){sm+=a[j];c++}var v=Math.max(-1,Math.min(1,c?sm/c:a[a0]));sq+=v*v;o.setInt16(i*2,v<0?v*0x8000:v*0x7fff,true)}
-   L.lvl=Math.sqrt(sq/(n||1));if(L.lvl>0.02)L.heard=Date.now();if(ui.level)ui.level(L.lvl);
+   L.frames=(L.frames||0)+1;L.lvl=Math.sqrt(sq/(n||1));if(L.lvl>0.02)L.heard=Date.now();if(ui.level)ui.level(L.lvl);
    ws.send(JSON.stringify({realtimeInput:{audio:{data:bytesToB64(new Uint8Array(o.buffer)),mimeType:'audio/pcm;rate=16000'}}}))};
-  src.connect(proc);proc.connect(g);g.connect(inCtx.destination);L.proc=proc;L.src=src}
+  src.connect(proc);proc.connect(g);g.connect(inCtx.destination);L.proc=proc;L.src=src;L.frames=0}
+ L.remic=function(){if(ws.readyState===1)mic()};
+ // سطر تشخيص صغير: حالة الصوت، مستوى المايك، وأجزاء الصوت اللي وصلت
+ L.dbg=setInterval(function(){if(L.closed)return clearInterval(L.dbg);var tr=stream.getAudioTracks()[0];if(ui.dbg)ui.dbg('الصوت: '+ctx.state+' · المايك: '+(tr?(tr.muted?'مكتوم':tr.readyState):'—')+' · '+(L.frames||0)+' جزء اتبعت · '+L.spoke+' جزء صوت وصل')},1000);
  ws.onopen=function(){ws.send(JSON.stringify({setup:d.setup}));ui.status('⏳ بيتصل…')};
  ws.onmessage=async function(ev){var raw=typeof ev.data=='string'?ev.data:(ev.data&&ev.data.text?await ev.data.text():'');var m;try{m=JSON.parse(raw)}catch(e){return}
   if(m.setupComplete){ui.status('🟢 المكالمة شغالة — اتكلم عادي');mic();
+   setTimeout(function(){if(!L.closed&&(!L.frames||!L.heard)&&ctx.state==='running')mic()},3000);
    setTimeout(function(){if(L.closed)return;if(ctx.state!=='running')ui.status('🔇 المتصفح وقّف الصوت — دوس على «🔊 شغّل الصوت»');else if(!L.heard)ui.status('🎙️ مش سامعك — اتأكد إن المايك مسموح ومش مكتوم، وقرّب الموبايل');},6000);ws.send(JSON.stringify({clientContent:{turns:[{role:'user',parts:[{text:opt.mode=='exam'?'ابدأ الامتحان':'ابدأ المكالمة'}]}],turnComplete:true}}));return}
   if(m.goAway){ui.status('⚠️ المكالمة قربت تخلص من عند جوجل')}
   var sc=m.serverContent;if(!sc)return;
@@ -2210,14 +2214,14 @@ async function liveStart(opt,ui){
  return L}
 document.addEventListener('pointerdown',function(){if(LV&&LV.ctx&&LV.ctx.state!=='running'&&!LV.closed){try{LV.ctx.resume()}catch(e){}}},true);
 function liveStop(){var L=LV;if(!L)return [];L.closed=true;try{L.flush()}catch(e){}try{L.proc&&L.proc.disconnect();L.src&&L.src.disconnect()}catch(e){}
- try{L.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}try{L.stopPlay()}catch(e){}try{L.ws&&L.ws.close()}catch(e){}try{L.inCtx.close();L.outCtx.close()}catch(e){}LV=null;return L.tr}
+ try{L.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}try{L.stopPlay()}catch(e){}try{L.ws&&L.ws.close()}catch(e){}clearInterval(L.dbg);try{L.ctx.close()}catch(e){}LV=null;return L.tr}
 
 /* ===== التدريب: امتحان + مكالمة حية + النتايج ===== */
 var TRV={Puck:'صوت رجالي (Puck)',Charon:'صوت رجالي هادي (Charon)',Fenrir:'صوت رجالي حاد (Fenrir)',Kore:'صوت ستاتي (Kore)',Aoede:'صوت ستاتي ناعم (Aoede)'};
 function trScore(s){if(s==null)return '—';var c=s>=80?'var(--gn)':s>=60?'#d99a00':'var(--am)';return '<b style="color:'+c+'">'+Math.round(s)+'</b><span class="hint">/100</span>'}
 function trExtra(T,mgr){var ex=T.ex,lv=T.lv,h='';
  h+='<div class="card"><h3 style="margin-top:0">📞 مكالمة صوتية حية</h3><p class="hint">بتكلّم الذكاء الاصطناعي بصوتك ويرد عليك بصوت طبيعي، زي مكالمة بالظبط. تقدر تقاطعه. ولما تخلّص اضغط «إنهاء وتقييم» وهتاخد درجتك.</p>'+
-  (lv&&lv.on?'<div class="alert" id="lvst">'+esc(lv.st||'')+'</div><div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span class="hint">🎙️ صوتك:</span><div style="flex:1;height:8px;background:var(--ln);border-radius:4px;overflow:hidden"><div id="lvmeter" style="height:100%;width:0;background:var(--gn);transition:width .1s"></div></div><button class="btn sm" id="lvaud">🔊 شغّل الصوت</button></div><div class="aim" id="lvtr"></div><div class="pay"><button class="btn am" id="lvend">⏹ إنهاء وتقييم</button><button class="btn sm" id="lvcx">إلغاء من غير تقييم</button></div>':
+  (lv&&lv.on?'<div class="alert" id="lvst">'+esc(lv.st||'')+'</div><div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span class="hint">🎙️ صوتك:</span><div style="flex:1;height:8px;background:var(--ln);border-radius:4px;overflow:hidden"><div id="lvmeter" style="height:100%;width:0;background:var(--gn);transition:width .1s"></div></div><button class="btn sm" id="lvaud">🔊 شغّل الصوت</button></div><div class="hint" id="lvdbg" style="font-size:.8em"></div><div class="aim" id="lvtr"></div><div class="pay"><button class="btn am" id="lvend">⏹ إنهاء وتقييم</button><button class="btn sm" id="lvcx">إلغاء من غير تقييم</button></div>':
   '<div class="f"><div><label for="lvm">النوع</label><select id="lvm"><option value="roleplay">محاكاة: '+(T.role=='branch_manager'?'موقف في الفرع':'عميل حقيقي')+'</option><option value="exam"'+(T.lvm=='exam'?' selected':'')+'>امتحان شفوي (5 أسئلة)</option></select></div><div><label for="lvv">صوت الذكاء الاصطناعي</label><select id="lvv">'+Object.keys(TRV).map(function(k){return '<option value="'+k+'"'+(T.lvv==k?' selected':'')+'>'+TRV[k]+'</option>'}).join('')+'</select></div></div><div class="pay"><button class="btn am" id="lvgo">📞 ابدأ المكالمة</button></div><p class="hint">محتاج سماعة أو مكان هادي. صوتك بيتبعت لجوجل علشان المكالمة تشتغل، فمتذكرش أسماء أو أرقام عملاء حقيقيين.</p>')+'</div>';
  h+='<div class="card"><h3 style="margin-top:0">📝 امتحان بالأسئلة</h3>'+
   (ex&&ex.qs&&!ex.res?'<p class="hint">سؤال '+(ex.i+1)+' من '+ex.qs.length+'</p><div class="aib a" style="max-width:100%" id="exq">'+esc(ex.qs[ex.i].q)+'</div><div class="pay" style="justify-content:flex-start">'+(vcTtsCan()?'<button class="btn sm" data-saysel="#exq">🔊 اسمع السؤال</button>':'')+'</div><div style="display:flex;gap:8px"><textarea id="exa" rows="3" style="flex:1" placeholder="اكتب إجابتك أو اضغط 🎤 واتكلم">'+esc(ex.ans[ex.i]||'')+'</textarea>'+vcMicBtn('exmic')+'</div><div class="pay">'+(ex.i>0?'<button class="btn sm" id="exprev">السابق</button>':'')+(ex.i<ex.qs.length-1?'<button class="btn am" id="exnext">التالي</button>':'<button class="btn am" id="exfin">✅ إنهاء وتصحيح</button>')+'<button class="btn sm" id="excx">إلغاء</button></div>':
@@ -2256,11 +2260,11 @@ async function trClick(T,t){var id=t.id,ex=T.ex,sv=function(){if(ex&&$('#exa'))e
  if(id=='lvgo'){T.lvm=$('#lvm').value;T.lvv=$('#lvv').value;vcHush();T.lv={on:true,st:'⏳ بيجهز…',lines:[]};aiTrain();
   var ui={status:function(s){if(!T.lv)return;T.lv.st=s;var e=$('#lvst');if(e)e.textContent=s},
    line:function(role,text,fin){if(!T.lv)return;var L=T.lv.lines,last=L[L.length-1];if(last&&last.role==role&&!last.fin){last.text=text;last.fin=fin}else L.push({role:role,text:text,fin:fin});lvDraw(T)},
-   closed:function(){if(T.lv)trLiveEnd(T,true)},level:function(x){var e=document.getElementById('lvmeter');if(e)e.style.width=Math.min(100,Math.round(x*400))+'%'}};
+   closed:function(){if(T.lv)trLiveEnd(T,true)},level:function(x){var e=document.getElementById('lvmeter');if(e)e.style.width=Math.min(100,Math.round(x*400))+'%'},dbg:function(t){var e=document.getElementById('lvdbg');if(e)e.textContent=t}};
   try{await liveStart({mode:T.lvm,role:T.role,topic:($('#trt')||{}).value||'',voice:T.lvv},ui);
    T.lvChk=setInterval(function(){if(LV&&!document.getElementById('lvst')){trLiveEnd(T,false)}if(LV&&Date.now()-LV.started>20*60000){msg('المكالمة وصلت 20 دقيقة وهتتقفل',1);trLiveEnd(T,true)}},3000)}
   catch(e){T.lv=null;aiTrain();msg(e.message||String(e),1)}return true}
- if(id=='lvaud'){if(LV&&LV.ctx){try{await LV.ctx.resume()}catch(e){}var b1=LV.ctx.createBuffer(1,2400,24000),d1=b1.getChannelData(0);for(var k=0;k<2400;k++)d1[k]=Math.sin(k/6)*0.15*(1-k/2400);var s1=LV.ctx.createBufferSource();s1.buffer=b1;s1.connect(LV.ctx.destination);s1.start();var st=$('#lvst');if(st)st.textContent=LV.ctx.state=='running'?'🟢 الصوت شغال — لو مش سامع، علّي صوت الوسائط في الموبايل':'⚠️ الصوت لسه مقفول من المتصفح'}return true}
+ if(id=='lvaud'){if(LV&&LV.ctx){try{await LV.ctx.resume()}catch(e){}try{LV.remic&&LV.remic()}catch(e){}var b1=LV.ctx.createBuffer(1,2400,24000),d1=b1.getChannelData(0);for(var k=0;k<2400;k++)d1[k]=Math.sin(k/6)*0.15*(1-k/2400);var s1=LV.ctx.createBufferSource();s1.buffer=b1;s1.connect(LV.ctx.destination);s1.start();var st=$('#lvst');if(st)st.textContent=LV.ctx.state=='running'?'🟢 الصوت شغال — لو مش سامع، علّي صوت الوسائط في الموبايل':'⚠️ الصوت لسه مقفول من المتصفح'}return true}
  if(id=='lvend'){t.disabled=true;await trLiveEnd(T,true);return true}
  if(id=='lvcx'){await trLiveEnd(T,false);return true}
  return false}
