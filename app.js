@@ -209,7 +209,7 @@ function mkDefEnd(k){var d=new Date(today);d.setDate(d.getDate()+(k=='m2'?5:k=='
 function mkTpl(k){return MK_CUSTOM[k]||(MK_T.filter(function(x){return x.k==k})[0]||MK_T[0]).d}
 function mkKey(r){return (r.kind=='i'?'i:':'')+r.c.id}
 function mkObj(r,stg,end){return {ppl:r.kind=='c'?waPpl(r.name,r.phone,r.c.phones2,r.g1,r.g2):waPpl(r.name,r.phone,null,r.c.guarantor1,r.c.guarantor2),k:mkKey(r),stage:stg,name:r.name,phone:r.phone,branch:r.branch,consent:!!r.consent,end:end}}
-function mkText(o){return waPre(o)+mkTpl(o.stage).replace(/\{الاسم\}/g,o.name||'').replace(/\{الفرع\}/g,o.branch||'شركة الأنوار').replace(/\{نهاية العرض\}/g,o.end||'')}
+function mkText(o){return msgJoin(waPre(o),mkTpl(o.stage).replace(/\{الاسم\}/g,o.name||'').replace(/\{الفرع\}/g,o.branch||'شركة الأنوار').replace(/\{نهاية العرض\}/g,o.end||''))}
 function mkUrl(o){var ph=waPhone(o.phone);return ph?'https://wa.me/'+ph+'?text='+encodeURIComponent(mkText(o)):''}
 function mkBtn(o){if(!o.consent)return '<span class="btn sm wa off" title="العميل مش موافق على الرسائل التسويقية">'+WA_ICO+'</span>';var u=mkUrl(o),sent=MK_SENT[o.stage+'|'+o.k];
  return u?'<a class="btn sm wa'+(sent?' sent':'')+'" href="'+esc(u)+'" target="_blank" rel="noopener" data-mkk="'+esc(o.k)+'" data-mks="'+o.stage+'" title="'+esc((MK_T.filter(function(x){return x.k==o.stage})[0]||{}).t||'')+'">'+WA_ICO+(sent?' اتبعت':' واتساب')+'</a>':'<span class="btn sm wa off" title="رقم الهاتف غير صحيح">'+WA_ICO+'</span>'}
@@ -233,6 +233,9 @@ function waToBar(){var t=waToGet();return '<div class="pay" style="align-items:c
 document.addEventListener('change',function(e){var t=e.target;if(!t.classList||!t.classList.contains('watog'))return;e.stopPropagation();var o={};document.querySelectorAll('.watog').forEach(function(x){o[x.getAttribute('data-w')]=x.checked?1:0});if(!o.b&&!o.g1&&!o.g2){t.checked=true;o[t.getAttribute('data-w')]=1;msg('اختار واحد على الأقل',1)}try{localStorage.setItem('waTo',JSON.stringify(o))}catch(e2){}document.querySelectorAll('.watog').forEach(function(x){x.checked=!!o[x.getAttribute('data-w')]})},true);
 function waPpl(name,phone,extra,g1,g2){var P=function(nm,ph,ex){var l=[ph].concat(ex||[]).filter(Boolean);return l.length?{name:nm||'',phones:l}:null};g1=g1||{};g2=g2||{};return {b:P(name,phone,extra),g1:P(g1.name,g1.phone,g1.phones),g2:P(g2.name,g2.phone,g2.phones)}}
 function waExpand(list){var t=waToGet(),out=[];(list||[]).forEach(function(o){var ppl=o.ppl||{b:{name:o.name,phones:[o.phone]}};['b','g1','g2'].forEach(function(w){if(!t[w]||!ppl[w])return;var seen={};ppl[w].phones.forEach(function(ph){var wp=waPhone(ph);if(!wp||seen[wp])return;seen[wp]=1;out.push(Object.assign({},o,{phone:ph,who:w,rname:ppl[w].name||'',sk:o.k+'|'+w+'|'+wp}))})})});return out}
+// تجميع الرسالة من غير تكرار الترحيب: سطر الترحيب بيتكتب مرة واحدة بس
+var GREET=/^\s*(أهل|اهل|أهلا|اهلا|السلام عليكم|سلام عليكم|مرحب|صباح الخير|مساء الخير|ازي|إزي|عزيز|حضرة)/;
+function msgJoin(pre,body){var L=String(body||'').split('\n');if(pre&&L.length&&GREET.test(L[0]))L.shift();var out=[],g=!!pre;(String(pre||'')+L.join('\n')).split('\n').forEach(function(x){if(GREET.test(x)){if(g&&out.length)return;g=true}out.push(x)});return out.join('\n').replace(/^\n+/,'')}
 function waPre(o){return o&&o.who&&o.who!='b'?'أهلًا أ/ '+(o.rname||'')+'\nحضرتك '+(o.who=='g2'?'الضامن التاني':'ضامن')+' للعميل '+(o.name||'')+'، وبنبلغك بالرسالة دي:\n\n':''}
 function waWho(o){return o.who=='g1'?' — الضامن 1: '+esc(o.rname||''):o.who=='g2'?' — الضامن 2: '+esc(o.rname||''):''}
 function waCnt(k){k=+k||1;return k==1?'قسط واحد متأخر':k==2?'قسطين متأخرين':k<=10?k+' أقساط متأخرة':k+' قسط متأخر'}
@@ -240,7 +243,7 @@ var WA_FINE=10;
 function waTier(o){if(o.kind=='paid')return 'paid';if(o.legal)return 't3';var d=+o.days||0;return d<=0?'t0':d<=30?'t1':d<=60?'t2':'t3'}
 function waTpl(k){var t=WA_T.filter(function(x){return x.k==k})[0]||WA_T[1];try{return localStorage.getItem('waTpl2_'+k)||t.d}catch(e){return t.d}}
 function waPhone(p){p=cuDig(p).replace(/[^0-9]/g,'');if(/^01[0-9]{9}$/.test(p))return '2'+p;if(/^1[0-9]{9}$/.test(p))return '20'+p;if(/^201[0-9]{9}$/.test(p))return p;if(/^00201[0-9]{9}$/.test(p))return p.slice(2);return ''}
-function waText(o){var d=Math.max(0,+o.days||0);return waPre(o)+waTpl(waTier(o)).replace(/\{الاسم\}/g,o.name||'').replace(/\{المبلغ\}/g,n(o.amount)).replace(/\{التاريخ\}/g,o.date||'').replace(/\{الفرع\}/g,o.branch||'').replace(/\{الكود\}/g,o.code||'').replace(/\{الأيام\}/g,d).replace(/\{الغرامة\}/g,n(d*WA_FINE)).replace(/\{القسط\}/g,n(o.inst||o.amount)).replace(/\{الأقساط\}/g,waCnt(o.cnt)).replace(/\{الإجمالي\}/g,n((+o.amount||0)+d*WA_FINE))}
+function waText(o){var d=Math.max(0,+o.days||0);return msgJoin(waPre(o),waTpl(waTier(o)).replace(/\{الاسم\}/g,o.name||'').replace(/\{المبلغ\}/g,n(o.amount)).replace(/\{التاريخ\}/g,o.date||'').replace(/\{الفرع\}/g,o.branch||'').replace(/\{الكود\}/g,o.code||'').replace(/\{الأيام\}/g,d).replace(/\{الغرامة\}/g,n(d*WA_FINE)).replace(/\{القسط\}/g,n(o.inst||o.amount)).replace(/\{الأقساط\}/g,waCnt(o.cnt)).replace(/\{الإجمالي\}/g,n((+o.amount||0)+d*WA_FINE)))}
 function waUrl(o){var ph=waPhone(o.phone);return ph?'https://wa.me/'+ph+'?text='+encodeURIComponent(waText(o)):''}
 function waSent(k){try{var d=JSON.parse(localStorage.getItem('waSent')||'{}');return d[k]==today}catch(e){return false}}
 function waMark(k){try{var d=JSON.parse(localStorage.getItem('waSent')||'{}');Object.keys(d).forEach(function(x){if(d[x]!=today)delete d[x]});d[k]=today;localStorage.setItem('waSent',JSON.stringify(d))}catch(e){}}
@@ -1141,7 +1144,7 @@ var LD_T=[
  {k:'l2',t:'المرحلة 2: متابعة تانية + عروض',d:'أهلًا أ/ {الاسم}\nلسه طلبك على تقسيط {المنتج} موجود عندنا في {الفرع}.\nوعلشان نسهّلها عليك، عندنا دلوقتي عروض:\n- تقسيط على مدد لحد سنتين\n- مقدم مناسب\n- الاستلام فوري بعد الموافقة\nكل اللي محتاجه بطاقتك وبطاقة الضامن. تحب نجهزلك الطلب ونحددلك ميعاد؟'},
  {k:'l3',t:'المرحلة 3: عروض لفترة محدودة',d:'أهلًا أ/ {الاسم}\nعرض خاص لفترة محدودة لحد {نهاية العرض} بس:\n- تقسيط من غير مقدم على منتجات مختارة\n- أول قسط بعد شهرين\n- خصم على الفوايد\nلو لسه مهتم بـ {المنتج} دي أحسن فرصة.\nمستنيينك في {الفرع} — شركة الأنوار للبيع بالتقسيط'}];
 function ldTpl(k){return MK_CUSTOM[k]||(LD_T.filter(function(x){return x.k==k})[0]||LD_T[0]).d}
-function ldText(o){return ldTpl(o.stage).replace(/\{الاسم\}/g,o.name||'').replace(/\{الفرع\}/g,o.branch||'شركة الأنوار').replace(/\{المنتج\}/g,o.product||'المنتج اللي سألت عليه').replace(/\{نهاية العرض\}/g,o.end?o.end.split('-').reverse().join('/'):'')}
+function ldText(o){return msgJoin('',ldTpl(o.stage).replace(/\{الاسم\}/g,o.name||'').replace(/\{الفرع\}/g,o.branch||'شركة الأنوار').replace(/\{المنتج\}/g,o.product||'المنتج اللي سألت عليه').replace(/\{نهاية العرض\}/g,o.end?o.end.split('-').reverse().join('/'):''))}
 function ldUrl(o){var ph=waPhone(o.phone);return ph?'https://wa.me/'+ph+'?text='+encodeURIComponent(ldText(o)):''}
 function ldBtn(o){var u=ldUrl(o),sent=MK_SENT[o.stage+'|'+o.k];if(!u)return '';return '<a class="btn sm wa'+(sent?' sent':'')+'" href="'+esc(u)+'" target="_blank" rel="noopener" data-mkk="'+esc(o.k)+'" data-mks="'+o.stage+'" data-ldl="'+esc(o.lid)+'" title="'+esc((LD_T.filter(function(x){return x.k==o.stage})[0]||{}).t||'')+'">'+WA_ICO+' م'+o.stage.slice(1)+(sent?' ✓':'')+'</a>'}
 async function vLeads(){
