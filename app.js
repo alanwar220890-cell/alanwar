@@ -1965,26 +1965,56 @@ async function vTasks(){
  taskBind(v,vTasks)
 }
 
-/* ---------- المستهدفات ---------- */
+/* ---------- المستهدفات: 3 أنواع (تقسيط / كاش / تحصيل) — المدير العام للفروع، ومدير الفرع لموظفينه حسب التخصص ---------- */
+var TGK={inst:'مبيعات تقسيط',cash:'مبيعات كاش',coll:'تحصيل'},TGI={inst:'🧾',cash:'💵',coll:'💰'};
+var TGR={sales:['inst','cash'],collector:['coll'],collection_rep:['coll'],branch_manager:['inst','cash','coll'],deputy_manager:['inst','cash','coll']};
+function tgKey(r){return r.scope+'|'+(r.branch_id||'')+'|'+(r.user_id||'')+'|'+r.kind}
 async function vTgt(){
- var v=$('#v'),role=S.me.role,m=window._tm||curMonth(),admin=can('tgt.edit'),allB=can('all_branches'),myB=S.me.branch_id,tBr=allB?S.branches:S.branches.filter(function(b){return b.id==myB}),tPr=allB?profs():profs().filter(function(p){return p.branch_id==myB});
- var P=chk(await sb.from('v_target_progress').select('*').eq('period_start',m+'-01'));
+ var v=$('#v'),m=window._tm||curMonth(),G=S.tg=S.tg||{};v.innerHTML='<div class="card"><p class="hint">⏳ بيحمّل المستهدفات…</p></div>';
+ var x=await sb.rpc('target_board',{p_month:m+'-01'});if(x.error){v.innerHTML='<div class="card"><div class="alert bad">'+esc(em(x.error))+'</div></div>';return}
+ var D=x.data||{},R=D.rows||[],IX={};R.forEach(function(r){IX[tgKey(r)]=r});
  var now=new Date(),isCur=m==curMonth(),dim=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate(),el=isCur?now.getDate():(m<curMonth()?dim:0),exp=Math.round(el/dim*100),left=isCur?Math.max(1,dim-el+1):1;
- var so={company:0,branch:1,user:2};P.sort(function(a,b){return so[a.scope]-so[b.scope]});
- var form=admin?'<div class="card"><h2>تحديد مستهدف</h2><div class="f"><div><label for="gs">النطاق</label><select id="gs">'+(allB?'<option value="company">الشركة</option>':'')+'<option value="branch">فرع</option><option value="user">موظف</option></select></div><div><label for="gb">الفرع</label><select id="gb">'+opts(tBr,'id','name',allB?'':myB,allB?'—':'')+'</select></div><div><label for="gu">الموظف</label><select id="gu">'+opts(tPr,'id',function(p){return (p.full_name||'')+' – '+RL[p.role]},'','—')+'</select></div><div><label for="ga">المبلغ (ج.م)</label><input id="ga" type="number" min="0"></div></div><button class="btn am" id="gv" style="margin-top:10px">حفظ المستهدف للشهر المحدد</button>'+(allB?'':'<p class="hint">بتقدر تحط مستهدفات لفرعك «'+esc(bn(myB))+'» وموظفينه بس.</p>')+'</div>':'';
- v.innerHTML='<div class="card"><div class="row"><h2>المستهدفات والإنجاز</h2><div><label for="tm">الشهر</label><input id="tm" type="month" value="'+m+'"></div></div><p class="hint">المحقق = إجمالي أسعار العقود السارية أو المغلقة التي بدأت في هذا الشهر. المتوقع حتى اليوم '+exp+'%.</p></div>'+form+'<div class="card"><div class="wrap"><table><tr><th>النطاق</th><th>المستهدف</th><th>المحقق</th><th>الإنجاز</th><th></th><th>المتبقي</th><th>المطلوب يوميًا</th><th>الحالة</th></tr>'+(P.length?P.map(function(x){
-  var pct=x.amount>0?Math.round(x.actual/x.amount*100):0,rem=Math.max(0,x.amount-x.actual),ok=pct>=exp*0.9||x.actual>=x.amount,nm=x.scope=='company'?'الشركة':x.scope=='branch'?'فرع '+bn(x.branch_id):un(x.user_id)+' ('+bn(x.branch_id)+')';
-  return '<tr><td>'+esc(nm)+'</td><td>'+n(x.amount)+'</td><td>'+n(x.actual)+'</td><td>'+pct+'%</td><td>'+pbar(pct,ok?'var(--gn)':'var(--rd)')+'</td><td>'+n(rem)+'</td><td>'+(isCur?n(rem/left):'—')+'</td><td>'+(ok?tg('على المسار','t0'):tg('متأخر','t2'))+'</td></tr>'}).join(''):'<tr><td colspan="8" class="hint">لا توجد مستهدفات لهذا الشهر.</td></tr>')+'</table></div></div>';
+ var allB=can('all_branches'),myB=S.me.branch_id,brs=R.filter(function(r){return r.scope=='branch'&&r.kind=='inst'}).map(function(r){return r.branch_id});
+ if(!G.b||brs.indexOf(G.b)<0)G.b=allB?(brs[0]||''):myB;
+ var nm=function(r){return r.scope=='company'?'الشركة كلها':r.scope=='branch'?(/^فرع/.test(bn(r.branch_id))?'':'فرع ')+esc(bn(r.branch_id)):un(r.user_id)+' <span class="hint">('+(RL[r.role]||'')+(allB?' · '+bn(r.branch_id):'')+')</span>'};
+ var cellIn=function(r,ed){if(!r)return '<td class="hint">—</td>';var hint=(r.avg3?'متوسط 3 شهور '+n(r.avg3):'')+(r.prev_target!=null?(r.avg3?' · ':'')+'الشهر اللي فات '+n(r.prev_target):'')+(r.due!=null?'<br>المستحق للتحصيل '+n(r.due):'');
+  return '<td style="min-width:115px">'+(ed?'<input type="number" min="0" step="any" data-tgk="'+esc(tgKey(r))+'" value="'+(r.target!=null?+r.target:'')+'" placeholder="المستهدف" style="width:100%">':'<b>'+(r.target!=null?n(r.target):'—')+'</b>')+'<div class="hint" style="font-size:11px">'+hint+'</div></td>'};
+ var h='<div class="card"><div class="row"><h2>🎯 المستهدفات والإنجاز</h2><div><label for="tm">الشهر</label><input id="tm" type="month" value="'+m+'"></div></div><p class="hint">3 أنواع: <b>مبيعات تقسيط</b> (أسعار العقود اللي بدأت في الشهر)، <b>مبيعات كاش</b> (بيع الكاش المسجل في الخزنة)، و<b>تحصيل</b> (المبالغ المحصلة في الشهر). المتوقع حتى النهارده <b>'+exp+'%</b> من الشهر.</p></div>';
+ // ===== 1) مستهدفات الفروع (المدير العام)
+ var BR=R.filter(function(r){return r.scope=='branch'}),bIds=[];BR.forEach(function(r){if(bIds.indexOf(r.branch_id)<0)bIds.push(r.branch_id)});
+ if(bIds.length&&(D.can_branch||allB)){var ed=D.can_branch;
+  h+='<div class="card"><h2>🏢 مستهدفات الفروع'+(ed?'':' <span class="hint">(بيحددها المدير العام)</span>')+'</h2><div class="wrap"><table><tr><th>الفرع</th>'+['inst','cash','coll'].map(function(k){return '<th>'+TGI[k]+' '+TGK[k]+'</th>'}).join('')+'</tr>'+
+   bIds.map(function(b){return '<tr><td><b>'+esc(bn(b))+'</b></td>'+['inst','cash','coll'].map(function(k){return cellIn(IX['branch|'+b+'||'+k],ed)}).join('')+'</tr>'}).join('')+
+   (ed?'<tr><td><b>الإجمالي</b></td>'+['inst','cash','coll'].map(function(k){return '<td><b data-tgsum="'+k+'">'+n(BR.filter(function(r){return r.kind==k}).reduce(function(s2,r){return s2+(+r.target||0)},0))+'</b></td>'}).join('')+'</tr>':'')+'</table></div>'+
+   (ed?'<div class="pay"><button class="btn am" data-tgsave="branch">حفظ مستهدفات الفروع</button><button class="btn" data-tgcopy="branch">نسخ الشهر اللي فات</button><span style="display:inline-flex;gap:4px;align-items:center"><button class="btn" data-tgsug="branch">اقتراح من متوسط 3 شهور +</button><input id="tggr" type="number" value="'+(G.gr==null?10:G.gr)+'" style="width:64px" aria-label="نسبة النمو">%</span></div><p class="hint">الاقتراح بيملى الخانات الفاضية بس: متوسط آخر 3 شهور فعلي + نسبة النمو اللي تحددها. للتحصيل بيتقارن كمان بالمستحق.</p>':'')+'</div>'}
+ // ===== 2) مستهدفات الموظفين (مدير الفرع حسب التخصص)
+ var US=R.filter(function(r){return r.scope=='user'&&(!allB||r.branch_id==G.b)}),uIds=[];US.forEach(function(r){if(uIds.indexOf(r.user_id)<0)uIds.push(r.user_id)});
+ var canU=D.can_user&&(allB||G.b==myB);
+ if(uIds.length&&(canU||can('tgt.view'))){
+  h+='<div class="card"><div class="row"><h2>👥 مستهدفات الموظفين حسب التخصص</h2>'+(allB?'<div><label for="tgb">الفرع</label><select id="tgb">'+bIds.map(function(b){return '<option value="'+b+'"'+(b==G.b?' selected':'')+'>'+esc(bn(b))+'</option>'}).join('')+'</select></div>':'')+'</div>'+
+   '<p class="hint">موظف المبيعات: تقسيط وكاش · موظف ومندوب التحصيل: تحصيل · المدير ونائبه: الثلاثة.</p><div class="wrap"><table><tr><th>الموظف</th>'+['inst','cash','coll'].map(function(k){return '<th>'+TGI[k]+' '+TGK[k]+'</th>'}).join('')+'</tr>'+
+   uIds.map(function(u){var r0=US.filter(function(r){return r.user_id==u})[0],sp=TGR[r0.role]||[];return '<tr><td>'+nm(r0)+'</td>'+['inst','cash','coll'].map(function(k){return sp.indexOf(k)<0?'<td class="hint">—</td>':cellIn(IX['user|'+r0.branch_id+'|'+u+'|'+k],canU)}).join('')+'</tr>'}).join('')+
+   // التوزيع مقارنة بمستهدف الفرع
+   '<tr><td><b>الموزع على الموظفين</b></td>'+['inst','cash','coll'].map(function(k){var sm=US.filter(function(r){return r.kind==k&&(TGR[r.role]||[]).indexOf(k)>=0}).reduce(function(s2,r){return s2+(+r.target||0)},0),bt=(IX['branch|'+G.b+'||'+k]||{}).target;
+     return '<td data-tgal="'+k+'"><b>'+n(sm)+'</b>'+(bt!=null?'<div class="hint" style="font-size:11px;color:'+(sm<bt?'var(--rd)':'var(--gn)')+'">من '+n(bt)+' مستهدف الفرع'+(sm<bt?' · ناقص '+n(bt-sm):' ✓')+'</div>':'')+'</td>'}).join('')+'</tr></table></div>'+
+   (canU?'<div class="pay"><button class="btn am" data-tgsave="user">حفظ مستهدفات الموظفين</button><button class="btn" data-tgcopy="user">نسخ الشهر اللي فات</button><button class="btn" data-tgsplit="1">وزّع مستهدف الفرع بالتساوي على الخانات الفاضية</button></div>':'')+'</div>'}
+ // ===== 3) الإنجاز
+ var P=R.filter(function(r){return r.target!=null&&+r.target>0});var so={company:0,branch:1,user:2};P.sort(function(a,b){return so[a.scope]-so[b.scope]||(a.branch_id||'').localeCompare(b.branch_id||'')||(a.user_id||'').localeCompare(b.user_id||'')||['inst','cash','coll'].indexOf(a.kind)-['inst','cash','coll'].indexOf(b.kind)});
+ h+='<div class="card"><h2>📈 الإنجاز</h2><div class="wrap"><table><tr><th>النطاق</th><th>النوع</th><th>المستهدف</th><th>المحقق</th><th>الإنجاز</th><th></th><th>المتوقع آخر الشهر</th><th>المتبقي</th><th>المطلوب يوميًا</th><th>الحالة</th></tr>'+(P.length?P.map(function(r){
+  var pct=Math.round(r.actual/r.target*100),rem=Math.max(0,r.target-r.actual),fc=isCur&&el>0?Math.round(r.actual/el*dim):r.actual,fp=Math.round(fc/r.target*100),ok=r.actual>=r.target||pct>=exp*0.9;
+  return '<tr><td>'+nm(r)+'</td><td>'+TGI[r.kind]+' '+TGK[r.kind]+'</td><td>'+n(r.target)+'</td><td>'+n(r.actual)+'</td><td>'+pct+'%</td><td>'+pbar(Math.min(100,pct),ok?'var(--gn)':'var(--rd)')+'</td><td>'+n(fc)+' <span class="hint">('+fp+'%)</span></td><td>'+n(rem)+'</td><td>'+(isCur&&rem>0?n(rem/left):'—')+'</td><td>'+(r.actual>=r.target?tg('حقق ✓','t0'):ok?tg('على المسار','t0'):tg('متأخر','t2'))+'</td></tr>'}).join(''):'<tr><td colspan="10" class="hint">لا توجد مستهدفات لهذا الشهر.</td></tr>')+'</table></div><p class="hint">«المتوقع آخر الشهر» = لو الشغل كمل بنفس معدل الأيام اللي فاتت.</p></div>';
+ v.innerHTML=h;
  $('#tm').onchange=function(){window._tm=$('#tm').value||curMonth();vTgt()};
- if(admin)$('#gv').onclick=async function(){
-  var sc=$('#gs').value,amt=+$('#ga').value;if(!(amt>=0)||$('#ga').value==='')return msg('اكتب المبلغ',1);
-  var row={scope:sc,branch_id:null,user_id:null,period_start:m+'-01',amount:amt};
-  if(sc=='branch'){row.branch_id=$('#gb').value;if(!row.branch_id)return msg('اختر الفرع',1)}
-  if(sc=='user'){row.user_id=$('#gu').value;var p=S.profiles.filter(function(z){return z.id==row.user_id})[0];if(!p)return msg('اختر الموظف',1);if(!p.branch_id)return msg('حدد فرع الموظف أولًا من تبويب الإدارة',1);row.branch_id=p.branch_id}
-  var q=sb.from('targets').select('id').eq('scope',sc).eq('period_start',row.period_start);
-  q=row.branch_id&&sc=='branch'?q.eq('branch_id',row.branch_id).is('user_id',null):sc=='user'?q.eq('user_id',row.user_id):q;
-  var ex=chk(await q.limit(1)),x=ex.length?await sb.from('targets').update({amount:amt}).eq('id',ex[0].id):await sb.from('targets').insert(row);
-  if(x.error)return msg(em(x.error),1);msg('تم حفظ المستهدف');vTgt()}
+ if($('#tgb'))$('#tgb').onchange=function(){G.b=this.value;vTgt()};
+ v.oninput=function(e){var t=e.target;if(t.id=='tggr')G.gr=+t.value};
+ v.onclick=async function(e){var t=e.target.closest('button');if(!t)return;var a;
+  var ins=function(sc){return Array.prototype.slice.call(v.querySelectorAll('[data-tgk]')).filter(function(i){return i.getAttribute('data-tgk').indexOf(sc+'|')==0})};
+  if((a=t.getAttribute('data-tgsave'))){var rows=ins(a).map(function(i){var k=i.getAttribute('data-tgk').split('|'),r=IX[i.getAttribute('data-tgk')],val=i.value===''?null:+i.value;if((r.target==null&&val==null)||(r.target!=null&&val!=null&&+r.target==val))return null;return {scope:k[0],branch_id:k[1]||null,user_id:k[2]||null,kind:k[3],amount:val}}).filter(Boolean);
+   if(!rows.length)return msg('مفيش تغيير');t.disabled=true;var y=await sb.rpc('target_save',{p_month:m+'-01',p_rows:rows});t.disabled=false;if(y.error)return msg(em(y.error),1);msg('اتحفظ '+rows.length+' مستهدف');return vTgt()}
+  if((a=t.getAttribute('data-tgcopy'))){var c=0;ins(a).forEach(function(i){var r=IX[i.getAttribute('data-tgk')];if(i.value===''&&r.prev_target!=null){i.value=+r.prev_target;c++}});return msg(c?'اتملت '+c+' خانة من الشهر اللي فات — راجع ودوس حفظ':'مفيش مستهدفات في الشهر اللي فات للخانات الفاضية')}
+  if((a=t.getAttribute('data-tgsug'))){var gr=(+($('#tggr')||{}).value||0)/100,c2=0;ins(a).forEach(function(i){var r=IX[i.getAttribute('data-tgk')];if(i.value!=='')return;var base=+r.avg3||+r.prev||0;if(r.kind=='coll'&&r.due)base=Math.max(base,Math.round(r.due*0.6));if(base>0){i.value=Math.round(base*(1+gr)/500)*500;c2++}});return msg(c2?'اتملت '+c2+' خانة — راجع ودوس حفظ':'مفيش بيانات سابقة كفاية للاقتراح')}
+  if(t.getAttribute('data-tgsplit')){var c3=0;['inst','cash','coll'].forEach(function(k){var bt=+(IX['branch|'+G.b+'||'+k]||{}).target||0;if(!bt)return;var cells=ins('user').filter(function(i){return i.getAttribute('data-tgk').split('|')[3]==k}),done=cells.reduce(function(s2,i){return s2+(i.value===''?0:+i.value)},0),empty=cells.filter(function(i){return i.value===''});if(!empty.length||bt<=done)return;var each=Math.round((bt-done)/empty.length/100)*100;empty.forEach(function(i){i.value=each;c3++})});return msg(c3?'اتوزع الباقي من مستهدف الفرع على '+c3+' خانة — راجع ودوس حفظ':'مفيش حاجة تتوزع (حدد مستهدف الفرع الأول، أو كل الخانات متملية)')}
+ }
 }
 
 /* ---------- المالية والأداء ---------- */
@@ -2527,7 +2557,7 @@ async function aiOps(){var w=$('#aiv'),r=await sb.from('ops_plans').select('*').
     if(p.kind=='collection'&&canAny(['cust.edit'])){await sb.from('customers').update({assigned_to:p.user_id}).in('id',it.map(function(x){return x.customer_id}))}
     var tx=await sb.from('tasks').insert({tenant_id:S.me.tenant_id,branch_id:p.branch_id,assigned_to:p.user_id,due_date:p.plan_date,status:'open',source:'ai',created_by:S.me.id,title:({collection:'خط سير التحصيل',marketing:'متابعة العملاء المنتهين',investigation:'زيارات الاستعلام'})[p.kind]+' — '+p.plan_date,details:(p.summary||'')+'\n'+it.map(function(x,i){return (i+1)+') '+(x.name||'')+(x.days_late!=null?' — متأخر '+x.days_late+' يوم — '+n(x.overdue)+' ج':'')}).join('\n')});if(tx.error)err=em(tx.error)}
    if(p.kind=='targets'){var mo=p.data.month,rows=[{scope:'branch',branch_id:p.branch_id,user_id:null,amount:p.data.branch_target}].concat((p.data.employees||[]).map(function(x){return {scope:'user',branch_id:p.branch_id,user_id:x.user_id,amount:x.target}}));
-    for(var i=0;i<rows.length;i++){var r0=rows[i],q=sb.from('targets').select('id').eq('scope',r0.scope).eq('period_start',mo);q=r0.scope=='branch'?q.eq('branch_id',r0.branch_id):q.eq('user_id',r0.user_id);var ex=((await q).data||[])[0];
+    for(var i=0;i<rows.length;i++){var r0=rows[i],q=sb.from('targets').select('id').eq('scope',r0.scope).eq('kind','inst').eq('period_start',mo);q=r0.scope=='branch'?q.eq('branch_id',r0.branch_id):q.eq('user_id',r0.user_id);var ex=((await q).data||[])[0];
      var xr=ex?await sb.from('targets').update({amount:r0.amount}).eq('id',ex.id):await sb.from('targets').insert(Object.assign({tenant_id:S.me.tenant_id,period_start:mo,created_by:S.me.id},r0));if(xr.error){err=em(xr.error);break}}}
    if(err){t.disabled=false;return msg(err,1)}
    await sb.from('ops_plans').update({status:'accepted',decided_by:S.me.id,decided_at:new Date().toISOString()}).eq('id',id);msg('اتعتمدت الخطة');aiOps()}}}
@@ -3055,7 +3085,7 @@ async function vFinPerf(){
 var AUT=['تحليل ومراقبة فقط','توصيات','تجهيز مسودات','تنفيذ بعد موافقتي','تنفيذ تلقائي محدود'];
 async function aiGet(){try{var x=await sb.from('integrations').select('id,config').eq('provider','ai_assistant').limit(1);return (x.data&&x.data[0])||null}catch(e){return null}}
 async function an1(){
- var m=curMonth(),P=chk(await sb.from('v_target_progress').select('*').eq('scope','branch').eq('period_start',m+'-01'));
+ var m=curMonth(),P=chk(await sb.from('v_target_progress').select('*').eq('scope','branch').eq('kind','inst').eq('period_start',m+'-01'));
  var now=new Date(),dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),exp=Math.round(now.getDate()/dim*100),l=[],acts=[];
  if(!P.length)return{t:'الفروع المتأخرة عن المستهدف',l:['لا توجد مستهدفات للفروع هذا الشهر. حدّدها من تبويب المستهدفات.'],acts:[]};
  l.push('المتوقع حتى اليوم: '+exp+'% من مستهدف الشهر.');
