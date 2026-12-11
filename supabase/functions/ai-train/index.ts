@@ -1,4 +1,4 @@
-// الأنوار — تدريب الموظفين بالذكاء الاصطناعي على منهج أفضل موظف في نفس الوظيفة
+// الأنوار — تدريب الموظفين بالذكاء الاصطناعي على منهج الشركة لكل وظيفة (من غير أسماء موظفين)
 // درس، محاكاة (كتابة/صوت)، امتحان بالدرجات، ومكالمة صوتية حية (Gemini Live بتوكن مؤقت)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-hook', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -95,16 +95,17 @@ Deno.serve(async (req) => {
     const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token'].includes(b.action) ? b.action : 'lesson';
     const { data: pbRow } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'train_playbook').maybeSingle();
     const pb = (pbRow?.value || {})[role] || {};
-    if (!String(pb.method || '').trim()) return out(200, { error: 'لسه منهج «أفضل ' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج أفضل موظف».' });
+    if (!String(pb.method || '').trim()) return out(200, { error: 'لسه منهج وظيفة «' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج الوظيفة».' });
     if (!okey && !gkey) return out(200, { error: 'مفيش مفتاح ذكاء اصطناعي في Supabase' });
     const { data: cr } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'ai_config').maybeSingle();
     const c = cr?.value || {};
     const topic = String(b.topic || '').slice(0, 200);
     const base = `انت مدرب محترف في شركة "الأنوار" للبيع بالتقسيط في مصر. بتدرب ${ROLE[role]} اسمه ${me.full_name || ''}.
-التدريب لازم يكون مبني على منهج وأسلوب أفضل ${ROLE[role]} في الشركة${pb.best_name ? ' (' + pb.best_name + ')' : ''}، زي ما الإدارة كتبته بالظبط:
+التدريب لازم يكون مبني على منهج الشركة لوظيفة ${ROLE[role]}، زي ما الإدارة كتبته بالظبط:
 """${String(pb.method).slice(0, 6000)}"""
-${pb.stats ? 'أرقام أداء أفضل موظف (للاسترشاد): ' + String(pb.stats).slice(0, 1500) : ''}
-اتكلم بالعامية المصرية، بأسلوب عملي ومشجع، ومن غير ما تخترع سياسات أو أرقام مش موجودة في المنهج.`;
+${pb.stats ? 'مستوى الأداء المستهدف (للاسترشاد): ' + String(pb.stats).slice(0, 1500) : ''}
+اتكلم بالعامية المصرية، بأسلوب عملي ومشجع، ومن غير ما تخترع سياسات أو أرقام مش موجودة في المنهج.
+ممنوع تذكر اسم أي موظف في الشركة غير الموظف اللي بتدربه، وممنوع تقول إن المنهج ده طريقة موظف معين أو تقارنه بزميل. اتكلم دايمًا عن «منهج الشركة» أو «الطريقة الصح».`;
 
     // ===== مكالمة صوتية حية =====
     if (action === 'live_token') {
@@ -184,7 +185,7 @@ ${Q.map((q: any, i: number) => `سؤال ${i + 1}: ${q.q}\nالنموذجية: $
     let msgs: any[];
     if (action === 'lesson') msgs = [{ role: 'system', content: base }, { role: 'user', content: `اعملي درس تدريبي النهارده (حوالي 5 دقايق قراية) بالعناوين دي:
 ## الفكرة الأساسية
-## خطوات أفضل موظف خطوة بخطوة
+## الطريقة الصح خطوة بخطوة
 ## جمل وعبارات جاهزة أقولها (من المنهج)
 ## أخطاء شائعة لازم أتجنبها
 ## تمرين سريع: 3 أسئلة اختيار من متعدد (والإجابة الصح في الآخر)
@@ -195,7 +196,7 @@ ${topic ? 'ركّز على: ' + topic : 'اختار موضوع مهم من ال�
       msgs = [{ role: 'system', content: base }, { role: 'user', content: `${exam ? 'ده امتحان شفوي بين الممتحن (assistant) والموظف (user)' : 'دي محادثة تدريب (محاكاة) بين الموظف (user) والطرف التاني (assistant)'}:
 ${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : (exam ? 'الممتحن: ' : 'الطرف التاني: ')) + m.content).join('\n')}
 
-قيّم أداء الموظف مقارنة بمنهج أفضل موظف. أول سطر لازم يكون بالظبط: SCORE: رقم من 0 لـ 10
+قيّم أداء الموظف مقارنة بمنهج الشركة. أول سطر لازم يكون بالظبط: SCORE: رقم من 0 لـ 10
 وبعده:
 ## اللي عمله صح
 ## اللي محتاج يتحسن (مع الجملة الأحسن اللي كان يقولها)
@@ -214,6 +215,6 @@ ${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : (exam ? 'المم
         await admin.from('train_results').insert({ tenant_id: me.tenant_id, user_id: me.id, branch_id: me.branch_id, role, kind: b.source === 'live' ? 'live' : 'roleplay', mode: b.mode === 'exam' ? 'exam' : 'roleplay', topic: topic || null, score, details: { feedback: txt, transcript: hist }, finished_at: new Date().toISOString() });
       }
     }
-    return out(200, { reply: txt, score, best: pb.best_name || null });
+    return out(200, { reply: txt, score });
   } catch (e) { return out(200, { error: String((e as Error).message || e) }); }
 });
