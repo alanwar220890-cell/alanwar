@@ -1109,7 +1109,7 @@ async function vColl(){if(S.collEm==null)S.collEm=S.me.role=='collector'||S.me.r
 }
 
 /* ---------- admin ---------- */
-async function vAdm(){
+async function vAdm(){setTimeout(admPushCard,900);
  var r=await Promise.all([sb.from('profiles').select('*').order('full_name'),sb.from('branches').select('*').order('name'),sb.from('products').select('*').order('name')]);
  var v=$('#v');S.branchesAll=r[1].data||[];S.branches=S.branchesAll.filter(function(b){return !b.is_hq});S.products=r[2].data||[];
  var U0=r[0].data||[];S.profiles=U0.map(function(x){return Object.assign({},x,{full_name:dname(x)})});var U=U0.filter(function(p){return !p.deleted_at}),nDel=U0.length-U.length;var noName=U.filter(function(p){return !p.full_name||/@/.test(p.full_name)}).length;
@@ -3227,20 +3227,27 @@ async function pushSub(ask){if(!pushOk())return false;try{
   var sub=await reg.pushManager.getSubscription();
   if(!sub){var k=await sb.functions.invoke('push-send',{body:{action:'key'}});if(!k.data||!k.data.key)return false;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.data.key)})}
   var j=sub.toJSON();var r=await sb.rpc('push_sub_save',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_ua:navigator.userAgent});return !r.error}catch(e){return false}}
-async function pushBar(){var old=$('#pushbar');if(old)old.remove();if(!S.me)return;
- var later=0;try{later=+localStorage.getItem('pushLater')||0}catch(e){}
- if(pushOk()&&Notification.permission=='granted'){pushSub(false);return}
- if(Date.now()<later)return;
+async function pushBar(){var old=$('#pushgate');if(old)old.remove();if(!S.me)return;
+ // لو الإذن موجود: نتأكد إن الجهاز ده متسجل فعلًا، ومنسألش
+ if(pushOk()&&Notification.permission=='granted'){if(await pushSub(false))return}
  var msgT,btn='';
- if(isIOS()&&!isStandalone())msgT='علشان الإشعارات توصلك على الآيفون والبرنامج مقفول: افتح الموقع من Safari ← زرار المشاركة ⬆️ ← «إضافة إلى الشاشة الرئيسية»، وافتح البرنامج من الأيقونة وفعّل الإشعارات.';
- else if(!pushOk())return;
- else if(Notification.permission=='denied')msgT='الإشعارات مقفولة للموقع ده من إعدادات المتصفح. افتحها من إعدادات الموقع (القفل 🔒 جنب العنوان ← الإشعارات ← سماح) علشان المهام والتذكيرات توصلك.';
- else{msgT='فعّل الإشعارات علشان المهام والتذكيرات وتحديثات الاستعلامات توصلك بصوت حتى والبرنامج مقفول.';btn='<button class="btn sm am" id="pushon">🔔 تفعيل الإشعارات</button>'}
- var d=document.createElement('div');d.id='pushbar';d.className='alert';d.style.cssText='margin:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
- d.innerHTML='<span style="flex:1;min-width:200px">'+msgT+'</span>'+btn+'<button class="btn sm" id="pushlater">بعدين</button>';
- var v=$('#v');if(!v)return;v.parentNode.insertBefore(d,v);
- d.onclick=async function(e){if(e.target.id=='pushlater'){try{localStorage.setItem('pushLater',Date.now()+3*864e5)}catch(_){}d.remove()}
-  if(e.target.id=='pushon'){e.target.disabled=true;ntUnlock();var ok=await pushSub(true);if(ok){d.remove();msg('اتفعّلت الإشعارات ✓ هتوصلك حتى والبرنامج مقفول');ntBeep()}else{e.target.disabled=false;msg('مقدرناش نفعّل الإشعارات. اتأكد إنك وافقت على الإذن',1)}}}}
+ if(isIOS()&&!isStandalone())msgT='علشان الإشعارات توصلك على الآيفون: افتح الموقع من <b>Safari</b> ← زرار المشاركة ⬆️ ← <b>«إضافة إلى الشاشة الرئيسية»</b>، وبعدين افتح البرنامج من الأيقونة اللي اتعملت ودوس «تفعيل الإشعارات».';
+ else if(!pushOk())msgT='المتصفح ده مش بيدعم الإشعارات. افتح البرنامج من <b>Google Chrome</b> على الموبايل.';
+ else if(Notification.permission=='denied')msgT='الإشعارات مقفولة للبرنامج من إعدادات المتصفح. افتحها كده: دوس على القفل 🔒 جنب العنوان (أو ⋮ ← الإعدادات ← إعدادات المواقع) ← <b>الإشعارات ← سماح</b>، وبعدين افتح البرنامج تاني.';
+ else if(Notification.permission=='granted'){msgT='الإشعارات مسموحة بس الجهاز ده لسه متسجلش. دوس تفعيل تاني.';btn='<button class="btn am" id="pushon">🔔 تفعيل الإشعارات</button>'}
+ else{msgT='لازم تفعّل الإشعارات علشان المهام وطلبات الجرد والتذكيرات توصلك بصوت <b>حتى والبرنامج مقفول</b>.';btn='<button class="btn am" id="pushon">🔔 تفعيل الإشعارات</button>'}
+ var d=document.createElement('div');d.id='pushgate';d.className='md';d.style.zIndex=70;
+ d.innerHTML='<div class="card" style="max-width:440px;margin:14vh auto 0;text-align:center"><div style="font-size:44px">🔔</div><h2 style="margin:4px 0">فعّل الإشعارات</h2><p style="text-align:right">'+msgT+'</p><div class="pay" style="justify-content:center">'+btn+'<button class="btn" id="pushlater">بعدين</button></div><p class="hint">الرسالة دي هتظهر كل ما تفتح البرنامج لحد ما الإشعارات تتفعّل على الجهاز ده.</p></div>';
+ document.body.appendChild(d);
+ d.onclick=async function(e){if(e.target.id=='pushlater'){d.remove();return}
+  if(e.target.id=='pushon'){e.target.disabled=true;e.target.textContent='⏳ …';ntUnlock();var ok=await pushSub(true);
+   if(ok){d.remove();msg('اتفعّلت الإشعارات ✓ هيوصلك إشعار تجربة دلوقتي');ntBeep();try{await sb.rpc('push_test')}catch(_){}}
+   else{e.target.disabled=false;e.target.textContent='🔔 تفعيل الإشعارات';if(Notification.permission=='denied'){d.remove();pushBar()}else msg('مقدرناش نفعّل الإشعارات. اتأكد إنك دوست «سماح» لما الموبايل سألك',1)}}}}
+// للمدير: مين مفعّل الإشعارات
+async function admPushCard(){var v=$('#v');if(!v)return;var x=await sb.rpc('push_status');if(x.error||!x.data)return;var L=x.data,wk=Date.now()-14*864e5;
+ var st=function(u){if(!u.subs)return ['❌ مش مفعّلة','t2',0];if(u.last_ok&&new Date(u.last_ok)>wk)return ['✅ شغالة','t0',2];return ['⚠️ متسجلة ومفيش وصول من فترة','t1',1]};
+ L.sort(function(a,b){return st(a)[2]-st(b)[2]||String(a.name).localeCompare(b.name,'ar')});var off=L.filter(function(u){return !u.subs}).length;
+ v.insertAdjacentHTML('beforeend','<details class="card"'+(off?' open':'')+'><summary><b>🔔 الإشعارات على موبايلات الموظفين</b> — '+(off?'<span style="color:var(--rd)">'+off+' مش مفعّلة</span>':'كلهم مفعّلين ✓')+'</summary><p class="hint">اللي مش مفعّلة عنده، البرنامج بيطلب منه يفعّلها كل ما يفتح. «آخر وصول» = آخر إشعار وصل لموبايله فعلًا.</p><div class="wrap"><table><tr><th>الموظف</th><th>الحالة</th><th>أجهزة</th><th>آخر وصول</th></tr>'+L.map(function(u){var s2=st(u);return '<tr><td>'+esc(u.name||'')+'<div class="hint">'+esc(bn(u.branch_id)||'')+'</div></td><td>'+tg(s2[0],s2[1])+'</td><td>'+u.subs+'</td><td>'+(u.last_ok?fd(ldate(u.last_ok))+' '+hrTime(u.last_ok):'—')+'</td></tr>'}).join('')+'</table></div></details>')}
 function ntPoll(){clearInterval(NT.pt);NT.last=new Date().toISOString();NT.pt=setInterval(async function(){if(!S.me)return clearInterval(NT.pt);try{var r=await sb.from('notifications').select('*').gt('created_at',NT.last).order('created_at').limit(5);(r.data||[]).forEach(function(x){NT.last=x.created_at;ntNew(x)})}catch(e){}},60000)}
 try{navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',function(e){var v=e.data&&e.data.ntGo;if(v&&S.nav&&S.nav.indexOf(v)>=0)go(v)})}catch(e){}
 function ntAgo(ts){var s=(Date.now()-new Date(ts))/1000;return s<60?'دلوقتي':s<3600?'من '+Math.floor(s/60)+' دقيقة':s<86400?'من '+Math.floor(s/3600)+' ساعة':fd(ldate(ts))}
