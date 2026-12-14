@@ -47,6 +47,7 @@ function dname(p){var x=p&&p.full_name;return x&&!/@/.test(x)?x:'(بدون اس�
 
 /* ---------- boot / login ---------- */
 async function boot(){
+ S.vcache={};
  if(!window.CFG||!CFG.url||!CFG.key){APP.innerHTML='<div class="card login"><h2>الإعداد ناقص</h2><p class="hint">افتح ملف config.js وضع رابط مشروع Supabase والمفتاح العام (anon).</p></div>';return}
  var hs=new URLSearchParams((location.hash||'').replace(/^#/,'')),qs=new URLSearchParams(location.search),rec=hs.get('type')=='recovery'||qs.get('type')=='recovery',herr=hs.get('error_code')||qs.get('error_code');
  if(!sb){sb=supabase.createClient(CFG.url,CFG.key);sb.auth.onAuthStateChange(function(ev){if(ev=='PASSWORD_RECOVERY')setTimeout(recoverView,0);if(ev=='SIGNED_OUT'&&S.me&&!S.idleOut){S.me=null;try{clearInterval(S.pt);clearInterval(S.idleT)}catch(e){}setTimeout(function(){loginView('انتهت جلستك، ادخل تاني.')},0)}})}
@@ -54,14 +55,16 @@ async function boot(){
  if(herr){history.replaceState(null,'',location.pathname);if(!s.data.session)return loginView(herr=='otp_expired'?'لينك تغيير كلمة السر انتهت صلاحيته أو اتستخدم قبل كده. اطلب لينك جديد من «نسيت كلمة السر؟».':'اللينك غير صالح. اطلب لينك جديد.')}
  if(rec&&s.data.session)return recoverView();
  if(!s.data.session){var lu=null;try{lu=localStorage.getItem('off_last')}catch(e){}if(!navigator.onLine&&lu&&offGet('boot',lu))return bootOff(offGet('boot',lu));return loginView()}
+ var uid=s.data.session.user.id,PF=Promise.all([sb.from('profiles').select('*').eq('id',uid).single(),sb.from('zones').select('*').order('name'),sb.from('branches').select('*').order('name'),sb.from('products').select('*').order('name'),sb.rpc('my_perms'),sb.rpc('perm_defaults'),sb.from('profiles').select('id,full_name,role,branch_id,active,perms')]);PF.catch(function(){});
  if(!(await mfaGate()))return;
- var p=await sb.from('profiles').select('*').eq('id',s.data.session.user.id).single();
+ var PR=await PF,p=PR[0];
  if(p.error||!p.data){var bc=offGet('boot',s.data.session.user.id);if(bc&&netErr(p.error))return bootOff(bc);return loginView('تعذر قراءة حسابك')}
  S.me=p.data;
  if(!S.me.active){APP.innerHTML='<div class="card login"><h2>حسابك غير مفعّل</h2><p class="hint">اطلب من مدير النظام تفعيل حسابك وتحديد فرعك ودورك.</p><button class="btn" id="lo">خروج</button></div>';$('#lo').onclick=out;return}
- var r=await Promise.all([sb.from('zones').select('*').order('name'),sb.from('branches').select('*').order('name'),sb.from('products').select('*').order('name')]);
+ var r=PR.slice(1,4);
+ if(r.some(function(x){return x.error})||PR[4].error)r=await Promise.all([sb.from('zones').select('*').order('name'),sb.from('branches').select('*').order('name'),sb.from('products').select('*').order('name')]);
  S.zones=r[0].data||[];S.branchesAll=r[1].data||[];S.branches=S.branchesAll.filter(function(b){return !b.is_hq});S.products=r[2].data||[];
- await loadMe(p.data);S.offline=0;
+ await loadMe(p.data,PR[4].error||PR[5].error||PR[6].error?null:PR.slice(4));S.offline=0;
  try{offSet('boot',{me:S.me,zones:S.zones,branchesAll:S.branchesAll,products:S.products,perms:S.perms,pdef:S.pdef,profiles:S.profiles});localStorage.setItem('off_last',S.me.id)}catch(e){}
  shell();go(S.nav[0]);live();twCheck();idleStart();
  if(S._fresh){S._fresh=0;try{sb.rpc('login_ok',{p_ua:uaStr()}).then(function(){},function(){})}catch(e){}}
@@ -70,8 +73,8 @@ function bootOff(bc){S.me=bc.me;S.zones=bc.zones||[];S.branchesAll=bc.branchesAl
  shell();go(S.nav.indexOf('inv')>=0?'inv':S.nav[0]);msg('📴 مفيش نت — البرنامج فاتح بآخر بيانات اتحملت على الموبايل',1);
  window.addEventListener('online',function(){if(S.offline){msg('النت رجع ✓');boot()}},{once:true})}
 async function twCheck(){try{await sb.rpc('issue_task_warnings');var w=(await sb.from('task_warnings').select('day,score').eq('user_id',S.me.id).is('seen_at',null)).data||[];if(w.length)setTimeout(function(){msg('تحذير: تقييم مهامك كان أقل من '+TSK_MIN+'% في '+w.length+' يوم. افتح «المهام» للتفاصيل.',1)},1500)}catch(e){}}
-async function loadMe(me){
- var r=await Promise.all([sb.rpc('my_perms'),sb.rpc('perm_defaults'),sb.from('profiles').select('id,full_name,role,branch_id,active,perms')]);
+async function loadMe(me,pre){
+ var r=pre||await Promise.all([sb.rpc('my_perms'),sb.rpc('perm_defaults'),sb.from('profiles').select('id,full_name,role,branch_id,active,perms')]);
  S.me=me;S.me.full_name=dname(me);S.perms=r[0].data||[];S.pdef=r[1].data||{};
  S.profiles=(r[2].data||[]).map(function(x){x.full_name=dname(x);return x});
  S.sig=[S.me.role,S.me.branch_id,S.me.full_name,S.me.active,S.perms.slice().sort().join(',')].join('|')
@@ -84,7 +87,7 @@ async function refreshMe(){
 }
 function live(){
  try{if(S.ch)sb.removeChannel(S.ch);S.ch=sb.channel('me-'+S.me.id).on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles',filter:'id=eq.'+S.me.id},function(){refreshMe()}).on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+S.me.id},function(p){NT.last=p.new&&p.new.created_at||NT.last;ntNew(p.new)}).subscribe();ntPoll();setTimeout(pushBar,1500)}catch(e){}
- clearInterval(S.pt);S.pt=setInterval(function(){refreshMe();ntLoad()},60000);
+ clearInterval(S.pt);S.pt=setInterval(function(){if(document.hidden)return;S.ptn=(S.ptn||0)+1;ntLoad();if(S.ptn%3==0)refreshMe()},60000);
  if(!live.b){live.b=1;document.addEventListener('visibilitychange',async function(){if(document.hidden||!S.me)return;if(!(await sessOk())){S.me=null;return loginView('انتهت جلستك، ادخل تاني.')}refreshMe()})}
 }
 // ===== الوضع الليلي / النهاري
@@ -125,7 +128,7 @@ function recoverView(){
   history.replaceState(null,'',location.pathname);S.recShown=0;msg('تم تغيير كلمة السر بنجاح');boot()}
 }
 async function out(){try{if(S.ch)sb.removeChannel(S.ch)}catch(e){}try{if(pushOk()&&!S.idleOut){var rg=await navigator.serviceWorker.getRegistration(),sbs=rg&&await rg.pushManager.getSubscription();if(sbs){await sb.rpc('push_sub_del',{p_endpoint:sbs.endpoint});await sbs.unsubscribe()}}}catch(e){}clearInterval(S.pt);clearInterval(S.idleT);offClear();try{await sb.auth.signOut({scope:'local'})}catch(e){}S.me=null;if(S.idleOut){S.idleOut=0;return loginView('اتعمل خروج تلقائي لأنك ماستخدمتش البرنامج فترة. ادخل تاني.')}boot()}
-function shell(){
+function shell(){S.vcache={};
  var NV={dash:'لوحة التحكم',cust:'العملاء',con:'العقود',coll:'التحصيل',port:'المحفظة والمخاطر',leads:'المبيعات',inv:'الاستعلامات',legal:'الشؤون القانونية والقضايا',tgt:'المستهدفات',fbm:'تسويق فيسبوك',pos:'الكاشير',stk:'المخزون والمشتريات',rev:'المراجعة',task:'المهام',fin:'المالية والأداء',camp:'التسويق',cash:'الخزنة',hr:'الحضور والرواتب',ai:'المساعد الذكي',kb:'مركز المعرفة',integ:'الربط',adm:'الإدارة'};
  var NP={dash:['dash.view'],cust:['cust.view','cust.edit','cust.import'],con:['con.view','con.create','con.send_credit','con.credit','con.final','con.import'],coll:['coll.view','coll.pay'],port:['port.view','port.promise','risk.manage'],leads:['leads.view','leads.edit','leads.assign'],inv:['inv.view','inv.create','inv.assign','inv.visit','inv.credit','inv.cancel'],legal:['legal.view','legal.work','legal.status','legal.reassign'],tgt:['tgt.view','tgt.edit'],fbm:['fbm.use','fbm.manage'],pos:['pos.sell','pos.view'],stk:['stk.view','stk.buy','stk.items'],rev:['rev.view','rev.work'],task:['task.view','task.assign'],fin:['fin.view','fin.edit'],camp:['camp.manage','camp.follow'],cash:['cash.view','cash.entry','cash.close','fin.view'],ai:['ai.chat','ai.dec','ai.me','ai.perf','ai.ops','ai.train'],hr:['hr.self','hr.view','hr.manage','hr.payroll'],kb:['kb.manage'],integ:['integ.manage']};
  S.nav=Object.keys(NV).filter(function(k){return k=='adm'?S.me.role=='system_admin':canAny(NP[k]||[])});
@@ -142,8 +145,8 @@ function shell(){
 }
 function go(v){if(!v)return;if(S.nav&&S.nav.indexOf(v)<0){if(!S.nav.length)return;v=S.nav[0]}S.cur=v;S.dsel={};var dxb=document.getElementById('dxbar');if(dxb)dxb.remove();var vt=$('#vt');if(vt&&S.NV)vt.textContent=S.NV[v]||'';try{window.scrollTo(0,0)}catch(e){}
  document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.v==v)});
- $('#v').onclick=null;$('#v').onchange=null;$('#v').innerHTML='<p class="hint">جارٍ التحميل…</p>';
- ({dash:vDash,cust:vCust,con:vCon,coll:vColl,port:vPort,adm:vAdm,leads:vLeads,inv:vInv,legal:vLegal,tgt:vTgt,fbm:vFbm,pos:vPos,stk:vStk,rev:vRev,task:vTasks,fin:vFin,camp:vCamp,cash:vBox,hr:vHR,ai:vAI,kb:vKB,integ:vInt})[v]().catch(async function(e){if(isAuthErr(e)&&!(await sessOk()))return loginView('انتهت جلستك، ادخل تاني.');$('#v').innerHTML='<div class="card"><div class="alert bad">'+esc(em(e))+'</div><div class="pay"><button class="btn" onclick="go(S.cur)">حاول تاني</button></div></div>'})
+ $('#v').onclick=null;$('#v').onchange=null;var VC=S.vcache||(S.vcache={}),gid=S.goId=(S.goId||0)+1;$('#v').innerHTML=VC[v]?'<div class="vstale" aria-busy="true">'+VC[v]+'</div>':'<p class="hint">جارٍ التحميل…</p>';
+ ({dash:vDash,cust:vCust,con:vCon,coll:vColl,port:vPort,adm:vAdm,leads:vLeads,inv:vInv,legal:vLegal,tgt:vTgt,fbm:vFbm,pos:vPos,stk:vStk,rev:vRev,task:vTasks,fin:vFin,camp:vCamp,cash:vBox,hr:vHR,ai:vAI,kb:vKB,integ:vInt})[v]().then(function(){setTimeout(function(){if(S.goId!==gid||S.cur!==v)return;var vv=$('#v');if(!vv||vv.querySelector('.vstale,.md,input:focus'))return;var h=vv.innerHTML;if(h.length<400000)VC[v]=h},1200)}).catch(async function(e){if(isAuthErr(e)&&!(await sessOk()))return loginView('انتهت جلستك، ادخل تاني.');$('#v').innerHTML='<div class="card"><div class="alert bad">'+esc(em(e))+'</div><div class="pay"><button class="btn" onclick="go(S.cur)">حاول تاني</button></div></div>'})
 }
 // بديل لـ prompt: خانة كتابة جوه البرنامج (الـ prompt بتاع المتصفح مش بيكتب على بعض الموبايلات)
 function askIn(title,def){return new Promise(function(res){
@@ -297,7 +300,8 @@ document.addEventListener('click',function(e){if(e.target&&e.target.id=='xsgo'){
 document.addEventListener('keydown',function(e){if(e.target&&e.target.id=='xsq'&&e.key=='Enter'){e.preventDefault();xsRun()}});
 function codeBase(k){var c=String(k&&k.code||'').trim().replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}),m=c.match(/^([0-9]+)\s*[A-Za-z\u0621-\u064A]+$/);return c?(m?m[1]:c.toUpperCase()):'cu:'+(k&&k.customer_id||k&&k.id)}
 function sarie(list){var S0={},sales=0;(list||[]).forEach(function(k){if(k.status!='active'&&k.status!='legal')return;sales++;S0[(k.branch_id||'')+'|'+codeBase(k)]=1});return {sales:sales,cust:Object.keys(S0).length}}
-async function vDash(){await vDash0();if(xsCan())$('#v').insertAdjacentHTML('afterbegin',xsBox());await dashExtra();try{await sb.rpc('issue_task_warnings');var tb=await taskBoard();$('#v').insertAdjacentHTML('beforeend',tb);taskBind($('#v'),vDash)}catch(e){}}
+async function vDash(){var pe=dashExtra(),pt=(async function(){try{await sb.rpc('issue_task_warnings')}catch(e){}try{return await taskBoard()}catch(e){return null}})();pe.catch(function(){});pt.catch(function(){});
+ await vDash0();if(xsCan())$('#v').insertAdjacentHTML('afterbegin',xsBox());var eh=await pe;if(eh)$('#v').insertAdjacentHTML('afterbegin',eh);var tb=await pt;if(tb&&S.cur=='dash'){$('#v').insertAdjacentHTML('beforeend',tb);taskBind($('#v'),vDash)}}
 async function vDash0(){
  var r=await Promise.all([cuAll(function(){return sb.from('v_delinquency').select('branch_id,category,overdue_amount')}),cuAll(function(){return sb.from('contracts').select('id,status,branch_id,code,customer_id')}),cuAll(function(){return sb.from('payments').select('amount,branch_id').gte('paid_at',today+'T00:00:00+02:00')})]);
  var d=r[0]||[],c=r[1]||[],p=r[2]||[],cat={regular:0,due:0,late:0,defaulted:0,bad:0},ov=0,col=0,br={};
@@ -1157,13 +1161,13 @@ function pbar(p,c){return '<div style="background:var(--ln);border-radius:6px;he
 /* ---------- لوحة التحكم: إضافات ---------- */
 async function dashExtra(){
  try{
-  var r=await Promise.all([sb.from('tasks').select('id,due_date').eq('status','open'),sb.from('investigations').select('id,due_date,status').in('status',['documents','visit','credit_review']),sb.from('leads').select('id,status')]);
-  var tk=r[0].data||[],iv=r[1].data||[],ld=r[2].data||[];
+  var r=await Promise.all([sb.from('tasks').select('id,due_date').eq('status','open'),sb.from('investigations').select('id,due_date,status').in('status',['documents','visit','credit_review']),sb.from('leads').select('id,status'),can('legal.view')?sb.from('legal_promises').select('promised_date').eq('status','pending').lte('promised_date',today):null]);
+  var lg=can('legal.view')?(r[3]&&r[3].data)||[]:null,tk=r[0].data||[],iv=r[1].data||[],ld=r[2].data||[];
   var tl=tk.filter(function(x){return x.due_date&&x.due_date<today}).length,il=iv.filter(function(x){return x.due_date&&x.due_date<today}).length;
-  var lg=can('legal.view')?(await sb.from('legal_promises').select('promised_date').eq('status','pending').lte('promised_date',today)).data||[]:null;
+
   var nl=ld.filter(function(x){return x.status=='new'||x.status=='follow_up'}).length;
-  $('#v').insertAdjacentHTML('afterbegin','<div class="k"><div><b>'+tk.length+'</b><span>مهام مفتوحة ('+tl+' متأخرة)</span></div><div><b>'+iv.length+'</b><span>استعلامات جارية ('+il+' متأخرة)</span></div><div><b>'+nl+'</b><span>عملاء محتملون قيد المتابعة</span></div>'+(lg?'<div><b>'+lg.length+'</b><span>مواعيد اتفاق قانونية مستحقة/فائتة</span></div>':'')+'</div>')
- }catch(e){}
+  return ('<div class="k"><div><b>'+tk.length+'</b><span>مهام مفتوحة ('+tl+' متأخرة)</span></div><div><b>'+iv.length+'</b><span>استعلامات جارية ('+il+' متأخرة)</span></div><div><b>'+nl+'</b><span>عملاء محتملون قيد المتابعة</span></div>'+(lg?'<div><b>'+lg.length+'</b><span>مواعيد اتفاق قانونية مستحقة/فائتة</span></div>':'')+'</div>')
+ }catch(e){return ''}
 }
 
 /* ---------- المبيعات: العملاء المحتملون ---------- */
@@ -4005,8 +4009,7 @@ document.addEventListener('click',function(e){var t=e.target.closest&&e.target.c
 /* ---------- الأمان: التحقق بخطوتين + الخروج التلقائي + سجل الدخول + الخصوصية والتصدير ---------- */
 function uaStr(){return (navigator.userAgent||'').slice(0,300)}
 function nidv(x){if(!x||can('pii.full'))return x;x=String(x);return x.length<6?'••••':x.slice(0,1)+'•••••••••'+x.slice(-4)}
-async function mfaGate(){var sec={};try{var r=await sb.rpc('my_security');sec=r.data||{}}catch(e){}S.sec=sec;
- var a={};try{a=(await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data||{}}catch(e){}
+async function mfaGate(){var sec={},a={};var Q=await Promise.all([(async function(){try{return await sb.rpc('my_security')}catch(e){return {}}})(),(async function(){try{return await sb.auth.mfa.getAuthenticatorAssuranceLevel()}catch(e){return {}}})()]);sec=(Q[0]&&Q[0].data)||{};a=(Q[1]&&Q[1].data)||{};S.sec=sec;
  if(a.currentLevel=='aal2')return true;
  if(a.nextLevel=='aal2'){mfaCodeView();return false}
  if(sec.mfa_required){mfaEnrollView(true);return false}
