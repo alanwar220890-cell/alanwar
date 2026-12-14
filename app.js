@@ -2524,17 +2524,32 @@ async function fbRun(){var G=FBM,R=G.run,v=$('#v');
   (g.kind=='market'?'<p class="hint">١) دوس «افتح الماركت بليس» ٢) انسخ كل خانة والصقها ٣) ضيف الصور من المعرض ٤) انشر وارجع دوس «✅ اتنشر».</p>'+
     [['العنوان',R.post.title||R.post.caption.split('\n')[0].slice(0,90)],['السعر',R.post.price||''],['الوصف',cap]].map(function(f,ix){return '<label>'+f[0]+'</label><div class="pay" style="margin:0"><textarea rows="'+(ix==2?5:1)+'" data-fbf="'+ix+'" style="flex:1">'+esc(f[1])+'</textarea><button class="btn sm" data-fbcp="'+ix+'">📋 نسخ</button></div>'}).join('')+
     '<div class="pay"><button class="btn am" id="fbmk">🛒 افتح الماركت بليس</button></div>'
-   :'<p class="hint">١) دوس «انسخ الكابشن وافتح الجروب» ٢) في الجروب دوس «اكتب حاجة…» والصق ٣) ضيف الصور من المعرض ٤) انشر وارجع هنا دوس «✅ اتنشر».</p><label>الكابشن'+(R.post.variants&&R.post.variants.length?' (صيغة '+((i%R.post.variants.length)+1)+')':'')+'</label><textarea id="fbcap" rows="7">'+esc(cap)+'</textarea>'+
-    '<div class="pay"><button class="btn am" id="fbop">📋 انسخ الكابشن وافتح الجروب</button>'+(R.files.length&&navigator.canShare?'<button class="btn" id="fbsh">📤 شارك الصور لفيسبوك</button>':'')+'</div>')+
+   :'<div class="alert" style="margin:8px 0;text-align:center">انشر في: <div style="font-size:20px;font-weight:800">'+esc(g.name)+'</div></div><p class="hint">'+(R.files.length&&navigator.canShare?'١) دوس «📤 انشر في الجروب ده» واختار <b>فيسبوك</b> — الصور هتبقى جوه البوست ٢) اختار «جروب» ← <b>'+esc(g.name)+'</b> ٣) دوس مطوّل في خانة الكتابة ← <b>لصق</b> (الكابشن متنسخ جاهز) ٤) نشر، وارجع للبرنامج.':'١) دوس «📋 انسخ الكابشن وافتح الجروب» ٢) في الجروب دوس «اكتب حاجة…» ← دوس مطوّل ← <b>لصق</b> ٣) ضيف الصور من المعرض ٤) نشر، وارجع للبرنامج.')+'</p><label>الكابشن'+(R.post.variants&&R.post.variants.length?' (صيغة '+((i%R.post.variants.length)+1)+')':'')+'</label><textarea id="fbcap" rows="7">'+esc(cap)+'</textarea>'+
+    '<div class="pay">'+(R.files.length&&navigator.canShare?'<button class="btn am" id="fbsh" style="flex:1">📤 انشر في الجروب ده (الصور جاهزة)</button><button class="btn" id="fbop">🔗 افتح الجروب نفسه</button>':'<button class="btn am" id="fbop" style="flex:1">📋 انسخ الكابشن وافتح الجروب</button>')+'</div>')+
   '<div class="pay" style="margin-top:10px"><button class="btn am" id="fbok" style="flex:1">✅ اتنشر — اللي بعده</button><button class="btn" id="fbsk">⏭️ تخطي</button></div></div>';
  var nxt=async function(st){await sb.rpc('fb_share_log',{p_post:R.post.id,p_group:g.id,p_status:st});R.done[g.id]=st;if(st=='posted')R.today[g.id]=(R.today[g.id]||0)+1;R.i++;fbRun();window.scrollTo(0,0)};
  $('#fbx').onclick=function(){if(!confirm('توقف النشر؟ تقدر تكمّل بعدين من «البوستات».'))return;G.run=null;G.tab='posts';vFbm()};
  $('#fbok').onclick=function(){nxt('posted')};$('#fbsk').onclick=function(){nxt('skipped')};
  var sv=$('#fbsv');if(sv)sv.onclick=async function(){try{if(navigator.canShare&&navigator.canShare({files:R.files})){await navigator.share({files:R.files});return}}catch(e){if(e&&e.name=='AbortError')return}R.files.forEach(function(f){var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});msg('الصور اتنزلت ✓')};
- var op=$('#fbop');if(op)op.onclick=function(){var t=$('#fbcap').value;fbCopy(t);msg('الكابشن اتنسخ ✓ الصقه في الجروب');fbOpen(g.url)};
+ var op=$('#fbop');if(op)op.onclick=function(){fbAct(R,g,'open')};
  var mk=$('#fbmk');if(mk)mk.onclick=function(){fbOpen('https://www.facebook.com/marketplace/create/item')};
- var sh=$('#fbsh');if(sh)sh.onclick=async function(){var t=$('#fbcap').value;fbCopy(t);try{if(navigator.canShare({files:R.files}))await navigator.share({files:R.files,text:t})}catch(e){}};
+ var sh=$('#fbsh');if(sh)sh.onclick=function(){fbAct(R,g,'share')};
+ var mk2=$('#fbmk');if(mk2)mk2.addEventListener('click',function(){R.away={g:g,at:Date.now()}});
  v.querySelectorAll('[data-fbcp]').forEach(function(b){b.onclick=function(){fbCopy(v.querySelector('[data-fbf="'+b.getAttribute('data-fbcp')+'"]').value);msg('اتنسخ ✓')}})}
+// تنفيذ النشر في جروب: الصور تتبعت لفيسبوك على طول، والكابشن يتنسخ، والبرنامج يفتكر إنك رحت تنشر
+function fbAct(R,g,how,cap){var ta=$('#fbcap'),t=cap||(ta?ta.value:fbCap(R,R.groups.indexOf(g)));fbCopy(t);R.away={g:g,at:Date.now()};
+ if(how=='share'&&R.files.length&&navigator.canShare&&navigator.canShare({files:R.files})){navigator.share({files:R.files,text:t}).catch(function(e){if(e&&e.name=='AbortError')R.away=null});msg('الكابشن اتنسخ ✓ اختار فيسبوك ← '+g.name+' ← لصق')}
+ else{msg('الكابشن اتنسخ ✓ الصقه في الجروب');fbOpen(g.url)}}
+// أول ما يرجع من فيسبوك: البرنامج يسأله نشر ولا لأ، ولو أيوه يفتحله اللي بعده على طول
+document.addEventListener('visibilitychange',function(){var R=FBM.run;if(document.visibilityState!='visible'||!R||!R.away||Date.now()-R.away.at<2500||$('#fbask'))return;var g=R.away.g,i=R.groups.indexOf(g);if(i<0||i!=R.i)return;
+ var nx=R.groups[i+1],m=document.createElement('div');m.className='md';m.id='fbask';m.style.zIndex=60;
+ m.innerHTML='<div class="card" style="max-width:420px;margin:18vh auto 0;text-align:center"><div style="font-size:40px">📣</div><h2 style="margin:6px 0">نشرت في «'+esc(g.name)+'»؟</h2><div class="pay" style="flex-direction:column;gap:8px"><button class="btn am" data-fa="y">✅ أيوه'+(nx?' — انشر في «'+esc(nx.name)+'»':' — خلصت')+'</button><button class="btn" data-fa="r">↩️ لسه، هرجع أنشر</button><button class="btn" data-fa="s">⏭️ مش هنشر فيه</button></div></div>';
+ document.body.appendChild(m);
+ m.onclick=function(e){var a=e.target.getAttribute&&e.target.getAttribute('data-fa');if(!a)return;m.remove();R.away=null;if(a=='r')return;
+  var st=a=='y'?'posted':'skipped';sb.rpc('fb_share_log',{p_post:R.post.id,p_group:g.id,p_status:st}).then(function(){},function(){});R.done[g.id]=st;if(st=='posted')R.today[g.id]=(R.today[g.id]||0)+1;R.i++;
+  // اللي بعده يتفتح في نفس الضغطة (فيسبوك محتاج إن الفتح يكون من ضغطة الموظف)
+  if(a=='y'&&nx&&nx.kind!='market')fbAct(R,nx,R.files.length&&navigator.canShare?'share':'open',fbCap(R,i+1));
+  fbRun();window.scrollTo(0,0)}});
 async function fbPageBtn(box,pid,cap){if(!box)return;var s=await sb.functions.invoke('fb-tools',{body:{action:'page_status'}});var d=s.data||{};
  if(!d.page){box.innerHTML='<p class="hint">صفحة الشركة على فيسبوك وإنستجرام ممكن تتنشر عليها أوتوماتيك لو اتربطت (من الأسرار في Supabase: FB_PAGE_ID و FB_PAGE_TOKEN و IG_USER_ID).</p>';return}
  box.innerHTML='<button class="btn am" id="fbpp">🚀 انشر على صفحة الشركة'+(d.ig?' وإنستجرام':'')+' أوتوماتيك</button>';
