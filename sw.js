@@ -12,8 +12,11 @@ self.addEventListener('fetch', e => {
   if (fixed) { e.respondWith(caches.open(C).then(c => c.match(r).then(m => m || fetch(r).then(res => { if (res.ok || res.type === 'opaque') { c.put(r, res.clone()); if (/app\.js$/.test(u.pathname)) c.keys().then(ks => ks.forEach(k => { const ku = new URL(k.url); if (/app\.js$/.test(ku.pathname) && ku.search !== u.search) c.delete(k); })); } return res; })))); return; }
   if (u.origin !== location.origin) return;
   // الشبكة الأول علشان أي تحديث يوصل على طول، والنسخة المحفوظة لو النت قاطع
-  e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => { if (res.ok) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); } return res; })
-    .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('index.html'))));
+  // الصفحة: من النت، ولو النت بطيء (أكتر من 4 ثواني) نفتح النسخة المحفوظة على طول ونحدّثها في الخلفية
+  const net = fetch(r, { cache: 'no-cache' }).then(res => { if (res.ok) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); } return res; });
+  const cached = () => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('index.html'));
+  const slow = new Promise(ok => setTimeout(ok, 4000)).then(() => cached()).then(m => m || net);
+  e.respondWith(Promise.race([net.catch(() => slow), slow]).catch(() => cached()));
 });
 // لما الموظف يدوس على إشعار الجهاز: يفتح البرنامج على القسم بتاعه
 self.addEventListener('notificationclick', e => {

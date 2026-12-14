@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="الأنوار">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#F6F6F6;--sf:#fff;--tx:#141414;--mu:#5E5E5E;--ln:#E3E3E3;--nv:#111;--am:#b5121b;--rd:#8f0e15;--gn:#2E7D4F}
 
@@ -142,10 +142,15 @@ td.dxc{width:28px;text-align:center}
 .btn:disabled,.btn[disabled]{opacity:.4;cursor:not-allowed;filter:grayscale(.4)}</style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div id="boot" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f4f4f5;color:#111;font-family:Cairo,Tahoma,Arial,sans-serif;text-align:center;padding:20px"><img src="logo.png" alt="" style="max-width:200px;max-height:130px"><div id="bootm">⏳ بيحمّل البرنامج…</div><div id="bootx" style="display:none;max-width:340px;font-size:14px;color:#555">النت بطيء أو مقطوع. اتأكد من النت (واي فاي أو باقة) وجرب تاني.<br><button onclick="location.reload()" style="margin-top:10px;padding:10px 18px;border:0;border-radius:10px;background:#b5121b;color:#fff;font:inherit">🔄 إعادة المحاولة</button></div></div></div>
+<script>
+// لو التحميل اتأخر أو حصل خطأ قبل ما البرنامج يفتح: بدل الشاشة السودا بيظهر السبب وزرار إعادة المحاولة
+(function(){var t=setTimeout(function(){var x=document.getElementById('bootx');if(x&&document.getElementById('boot'))x.style.display='block'},12000);
+window.addEventListener('error',function(e){var b=document.getElementById('boot');if(!b)return;var m=document.getElementById('bootm'),x=document.getElementById('bootx');if(e&&e.target&&e.target.tagName=='SCRIPT'){m.textContent='⚠️ جزء من البرنامج مقدرش يتحمّل.'}else{m.textContent='⚠️ حصلت مشكلة وهو بيفتح: '+String(e&&e.message||'').slice(0,120)}x.style.display='block'},true)})();
+</script>
 <div class="msg" id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=202612140215"></script>
+<script src="app.js?v=202612140240"></script>
 </body>
 </html>
