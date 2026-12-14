@@ -2730,13 +2730,13 @@ async function vPort(){
  if(!T.some(function(t){return t[0]==S.pTab}))S.pTab=T[0][0];
  v.innerHTML='<div class="hseg">'+T.map(function(t){return '<button class="btn'+(S.pTab==t[0]?' am':'')+'" data-pt="'+t[0]+'">'+t[1]+'</button>'}).join('')+'</div><div id="portv"><p class="hint">جارٍ التحميل…</p></div>';
  v.onclick=function(e){var b=e.target.closest('button');if(b&&b.getAttribute('data-pt')){S.pTab=b.getAttribute('data-pt');vPort()}};
- v.onchange=function(e){if(e.target.id=='porg'){S.pOrg=e.target.value;pTab()}else if(e.target.id=='pdim'){S.pDim=e.target.value;pTab()}else if(e.target.id=='ppst'){S.pPst=e.target.value;pTab()}};
+ v.onchange=function(e){if(e.target.id=='porg'){S.pOrg=e.target.value;pTab()}else if(e.target.id=='povb'){S.pOvB=e.target.value;pTab()}else if(e.target.id=='pdim'){S.pDim=e.target.value;pTab()}else if(e.target.id=='ppst'){S.pPst=e.target.value;pTab()}};
  return pTab()}
 function pTab(){return ({sw:pSw,ov:pOv,brk:pBrk,roll:pRoll,vint:pVint,prom:pProm,alert:pAlert,exc:pExc,risk:pRisk})[S.pTab]()}
-async function pOv(){var w=$('#portv'),r=await sb.rpc('port_overview',{p_origin:S.pOrg||'all',p_dim:null});if(r.error)throw r.error;var d=r.data,t=d.total,bk={},mx=0;
+async function pOv(){var w=$('#portv'),OB=(S.branches||[]).filter(function(b){return b&&b.id});if(S.pOvB&&!OB.some(function(b){return b.id==S.pOvB}))S.pOvB='';var r=await sb.rpc('port_overview',{p_origin:S.pOrg||'all',p_dim:null,p_branch:S.pOvB||null});if(r.error)throw r.error;var d=r.data,t=d.total,bk={},mx=0;
  (d.buckets||[]).forEach(function(b){bk[b.b]=b;if(+b.balance>mx)mx=+b.balance});
  var kp=function(lb,val,sub,col){return '<div class="card" style="flex:1;min-width:150px;margin:0"><div class="hint">'+lb+'</div><div style="font-size:1.5em;font-weight:700'+(col?';color:'+col:'')+'">'+val+'</div>'+(sub?'<div class="hint">'+sub+'</div>':'')+'</div>'};
- w.innerHTML='<div class="card"><div class="f">'+pOrgSel()+'</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">'+
+ w.innerHTML='<div class="card"><div class="f">'+(OB.length>1?'<div><label for="povb">المعرض</label><select id="povb"><option value="">كل المعارض</option>'+OB.map(function(b){return '<option value="'+b.id+'"'+(S.pOvB==b.id?' selected':'')+'>'+esc(b.name)+'</option>'}).join('')+'</select></div>':'')+pOrgSel()+'</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">'+
   kp('الرصيد القائم',n(t.balance)+' ج',t.n+' عقد نشط')+kp('المتأخر المستحق',n(t.overdue)+' ج',pPct(t.overdue,t.balance)+' من الرصيد')+
   kp('نسبة التعثر (أكتر من 30 يوم)',pPct(t.par30,t.balance),n(t.par30)+' ج','var(--am)')+kp('أكتر من 90 يوم',pPct(t.par90,t.balance),n(t.par90)+' ج','var(--am)')+
   ((S.pOrg||'all')!='legacy'?kp('ما دفعوش أول قسط',t.fpd,'من '+t.n_new+' عقد جديد'):'')+'</div></div>'+
