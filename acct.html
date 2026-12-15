@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>حسابي — الأنوار</title>
+<title>حسابي</title>
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -41,7 +41,7 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:10px 0 30px}
 </style>
 </head>
 <body>
-<header><img src="mark.png" alt="" onerror="this.src='icon-192.png'"><div><b>شركة الأنوار للبيع بالتقسيط</b><small>متابعة حسابك</small></div></header>
+<header><img id="hlg" src="data:," alt="" style="visibility:hidden" onerror="this.style.visibility='hidden'" onload="if(this.naturalWidth>1)this.style.visibility='visible'"><div><b id="hco"></b><small>متابعة حسابك</small></div></header>
 <main id="m"><div class="card"><p class="mu">⏳ بيحمّل…</p></div></main>
 <footer>الصفحة دي خاصة بيك. متبعتش الرابط لحد.</footer>
 <script src="config.js"></script>
@@ -66,7 +66,7 @@ function ask(need,bad){
 async function load(code){var b=document.getElementById('go');if(b){b.disabled=true;b.textContent='⏳ …'}
  try{var d=await rpc('acct_view',{p_t:T,p_code:code})}catch(e){return fail(e.message)}
  if(d.err)return fail(d.err);if(!d.ok)return ask(d.need,d.bad);CODE=code;show(d)}
-function show(d){
+function show(d){if(d.co){document.getElementById('hco').textContent=d.co;document.title='حسابي — '+d.co}if(d.logo&&/^(data:image\/|logo\.png$)/.test(d.logo))document.getElementById('hlg').src=d.logo==='logo.png'?'mark.png':d.logo;
  var C=d.contracts||[],P=d.payments||[],rem=0,ovd=0;C.forEach(function(k){rem+=+k.remaining;ovd+=+k.overdue});
  var h='<div class="card"><p class="mu" style="margin:0">أهلًا</p><h2>'+esc(d.name)+'</h2>'+(d.branch?'<p class="mu" style="margin:0">فرع '+esc(d.branch)+'</p>':'')+
   '<div class="grid"><div><span class="mu">إجمالي المتبقي</span><b>'+n(rem)+' ج</b></div><div><span class="mu">متأخرات</span><b style="color:'+(ovd>0?'var(--am)':'var(--ok)')+'">'+(ovd>0?n(ovd)+' ج':'مفيش ✓')+'</b></div></div></div>';

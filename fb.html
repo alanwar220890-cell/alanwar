@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>الأنوار للتقسيط</title>
+<title>تقسيط</title>
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#f4f4f5;color:#111;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:20px;box-sizing:border-box}
 .c{background:#fff;border-radius:16px;padding:24px;max-width:380px;width:100%;box-shadow:0 2px 12px rgba(0,0,0,.06)}img{max-width:180px}a.b{display:block;margin-top:14px;background:#25D366;color:#fff;text-decoration:none;padding:13px;border-radius:12px;font-weight:700;font-size:17px}</style>
@@ -16,12 +16,12 @@
 (async function(){
  var code=(location.hash||'').replace('#','').trim().toUpperCase(),t=document.getElementById('t'),m=document.getElementById('m');
  function wa(p){p=String(p||'').replace(/\D/g,'');if(/^01\d{9}$/.test(p))p='2'+p;return p}
- if(!/^FB\d{5}$/.test(code)){t.textContent='الأنوار للتقسيط';m.innerHTML='اللينك مش كامل.';return}
+ if(!/^FB\d{5}$/.test(code)){t.textContent='أهلًا بيك';m.innerHTML='اللينك مش كامل.';return}
  try{var r=await fetch(CFG.url+'/rest/v1/rpc/fb_click',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key,Authorization:'Bearer '+CFG.key},body:JSON.stringify({p_code:code})});var d=await r.json()}catch(e){d={}}
  var ph=wa(d&&d.phone);
- if(!ph){t.textContent='الأنوار للتقسيط';m.innerHTML='تواصل مع أقرب فرع ليك. كود الإعلان: <b>'+code+'</b>';return}
+ if(!ph){t.textContent=(d&&d.co)||'أهلًا بيك';m.innerHTML='تواصل مع أقرب فرع ليك. كود الإعلان: <b>'+code+'</b>';return}
  var u='https://wa.me/'+ph+'?text='+encodeURIComponent('السلام عليكم، أنا جاي من إعلان فيسبوك'+(d.title?' ('+d.title+')':'')+' — كود '+code+'. عايز أعرف تفاصيل التقسيط.');
- t.textContent='أهلًا بيك في الأنوار '+(d.branch?'— '+d.branch:'');m.innerHTML='<p>بنحوّلك على واتساب الفرع…</p><a class="b" href="'+u+'">💬 كلمنا على واتساب</a>';
+ t.textContent='أهلًا بيك في '+(d.co||'')+' '+(d.branch?'— '+d.branch:'');m.innerHTML='<p>بنحوّلك على واتساب الفرع…</p><a class="b" href="'+u+'">💬 كلمنا على واتساب</a>';
  setTimeout(function(){location.href=u},700);
 })();
 </script>
