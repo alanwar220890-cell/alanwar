@@ -1,4 +1,4 @@
-// الأنوار — تسويق فيسبوك: صيغ مختلفة للكابشن لكل جروب (علشان فيسبوك ميعتبرهاش سبام)،
+// تسويق فيسبوك: صيغ مختلفة للكابشن لكل جروب (علشان فيسبوك ميعتبرهاش سبام)،
 // والنشر الأوتوماتيك على صفحة الشركة وإنستجرام بالطريقة الرسمية (Graph API).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -32,7 +32,11 @@ Deno.serve(async (req) => {
     const can = (p: string) => me.role === 'system_admin' || P.includes(p);
     if (!can('fbm.use') && !can('fbm.manage')) return out(403, { error: 'مش مسموح لك' });
     const b = await req.json().catch(() => ({}));
-    const pid = Deno.env.get('FB_PAGE_ID'), ptok = Deno.env.get('FB_PAGE_TOKEN'), ig = Deno.env.get('IG_USER_ID');
+    // مفاتيح صفحة الفيسبوك في الأسرار تخص شركة صاحب البرنامج بس — الشركات المأجّرة متنشرش على صفحته
+    const { data: pa } = await admin.from('platform_admins').select('user_id').limit(1);
+    const { data: op } = pa && pa.length ? await admin.from('profiles').select('tenant_id').eq('id', pa[0].user_id).single() : { data: null };
+    const own = !!op && op.tenant_id === me.tenant_id;
+    const pid = own ? Deno.env.get('FB_PAGE_ID') : undefined, ptok = own ? Deno.env.get('FB_PAGE_TOKEN') : undefined, ig = own ? Deno.env.get('IG_USER_ID') : undefined;
 
     if (b.action === 'page_status') return out(200, { page: !!(pid && ptok), ig: !!(ig && ptok) });
 
@@ -42,7 +46,9 @@ Deno.serve(async (req) => {
       if (!gkey) return out(200, { error: 'مفيش مفتاح Gemini في Supabase' });
       const cap = String(b.caption || '').slice(0, 2500), n = Math.min(30, Math.max(1, +b.n || 5));
       if (!cap.trim()) return out(200, { error: 'اكتب الكابشن الأول' });
-      const prompt = `ده كابشن إعلان لشركة "الأنوار" للبيع بالتقسيط في مصر:
+      const { data: tn } = await admin.from('tenants').select('name,brand').eq('id', me.tenant_id).single();
+      const coName = (tn?.brand as any)?.name || tn?.name || 'الشركة';
+      const prompt = `ده كابشن إعلان لشركة "${coName}" للبيع بالتقسيط في مصر:
 """${cap}"""
 اكتب ${n} صيغ مختلفة منه بالعامية المصرية، علشان يتنشر في ${n} جروب فيسبوك من غير ما يبان إنه نفس البوست المتكرر.
 القواعد: نفس المعنى والعرض والأسعار والأرقام والتليفونات واللينكات بالظبط من غير أي تغيير، غيّر الترتيب والكلمات وأول سطر والإيموجي بس. متخترعش عروض أو أسعار. خلي كل صيغة قريبة في الطول من الأصلي.
@@ -64,6 +70,7 @@ Deno.serve(async (req) => {
     // ===== النشر الأوتوماتيك على صفحة الشركة / إنستجرام =====
     if (b.action === 'page') {
       if (!can('fbm.manage')) return out(403, { error: 'النشر على صفحة الشركة للمدير بس' });
+      if (!own) return out(200, { error: 'النشر الأوتوماتيك على صفحة فيسبوك لشركتك لسه مش متاح — كلّم صاحب البرنامج علشان يربطها.' });
       if (!pid || !ptok) return out(200, { error: 'صفحة الشركة لسه متربطتش. حط FB_PAGE_ID و FB_PAGE_TOKEN في أسرار Supabase.' });
       const { data: po } = await admin.from('fb_posts').select('*').eq('id', b.post_id).eq('tenant_id', me.tenant_id).single();
       if (!po) return out(200, { error: 'البوست مش موجود' });
