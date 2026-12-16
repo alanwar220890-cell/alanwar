@@ -39,6 +39,8 @@ input[type=checkbox]{width:auto}
 .btn.am{background:var(--am);color:#fff;font-weight:600}.btn.rd{background:var(--rd)}.btn.sm{padding:4px 10px;font-size:13px}
 .vstale{opacity:.55;pointer-events:none;transition:opacity .2s}.vstale *{animation:none!important}
 .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.ddr{padding:8px 4px;border-bottom:1px solid var(--ln);cursor:pointer}.ddr:active{background:var(--sf)}.ddr .row{gap:8px}
+.ddk>div{cursor:pointer;transition:transform .1s}.ddk>div:active{transform:scale(.97)}.ddk>div span::after{content:" 🔎";font-size:.8em;opacity:.6}
 .k div{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:10px}
 .k b{display:block;font-size:20px}.k span{font-size:12px;color:var(--mu)}
 .tag{display:inline-block;font-size:12px;padding:1px 9px;border-radius:20px;border:1px solid var(--ln);color:var(--mu)}
@@ -152,6 +154,6 @@ window.addEventListener('error',function(e){var b=document.getElementById('boot'
 <div class="msg" id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=202612160230"></script>
+<script src="app.js?v=202612161650"></script>
 </body>
 </html>
