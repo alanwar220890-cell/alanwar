@@ -3442,11 +3442,47 @@ function rcptHtml(d,w){var mm=w||80,fs=mm<70?11:12,row=function(k,v){return '<tr
 function rcptText(d){return '🧾 *'+d.co+'* — '+d.br+'\nإيصال سداد رقم '+d.no+'\nالعميل: '+(d.cu.full_name||'')+'\nكود العقد: '+(d.c.code||'—')+'\nتاريخ السداد: '+fd(d.pd)+'\n'+
   d.al.map(function(a){return '• استحقاق '+fd(a.due)+' — قسط '+rn(a.inst)+' ج.م'+(Math.abs(a.paid-a.inst)>0.01?' (مدفوع منه '+rn(a.paid)+')':'')+' — '+rcptSt(a)}).join('\n')+
   (+d.p.fine>0?'\nغرامة تأخير: '+rn(d.p.fine)+' ج.م':'')+'\n*المبلغ المدفوع: '+rn((+d.p.amount)+(+d.p.fine||0))+' ج.م*\nالمحصّل: '+(d.who||'—')+'\n'+(d.rem>0?'المتبقي عليك: '+rn(d.rem)+' ج.م'+(d.nx?'\nالقسط الجاي: '+rn((+d.nx.amount)-(+d.nx.paid||0))+' ج.م يوم '+fd(d.nx.due_date):''):'مبروك، كده خلصت كل الأقساط 🎉')+'\nشكرًا لالتزامك'}
+// صورة الإيصال (شكل الورقة المطبوعة) علشان تتبعت للعميل على الواتساب كصورة
+function rcptLoadImg(src){return new Promise(function(ok){if(!src||src=='data:,')return ok(null);var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){ok(null)};im.src=src})}
+async function rcptImg(d,noLogo){var W=720,P=40,sc=2,F='Tahoma, Arial, sans-serif';
+ var lg=noLogo?null:await rcptLoadImg(brImg());
+ var rows=[];var R=function(k,v,o){rows.push(Object.assign({t:'r',k:k,v:v},o||{}))};
+ R('العميل',d.cu.full_name||'');R('كود العقد',d.c.code||d.cu.customer_code||'—');R('تاريخ السداد',fd(d.pd));rows.push({t:'hr'});
+ d.al.forEach(function(a){rows.push({t:'box',items:[['تاريخ الاستحقاق',fd(a.due)],['قيمة القسط',rn(a.inst)+' ج.م']].concat(Math.abs(a.paid-a.inst)>0.01?[['المدفوع منه',rn(a.paid)+' ج.م']]:[]).concat([['الحالة',rcptSt(a)]])})});
+ if(+d.p.fine>0)R('غرامة تأخير',rn(d.p.fine)+' ج.م');
+ rows.push({t:'tot',v:'المبلغ المدفوع: '+rn((+d.p.amount)+(+d.p.fine||0))+' ج.م'});
+ R('المحصّل',d.who||'—');
+ if(d.rem>0){R('المتبقي على العقد',rn(d.rem)+' ج.م');if(d.nx)R('القسط الجاي',rn((+d.nx.amount)-(+d.nx.paid||0))+' ج.م — '+fd(d.nx.due_date))}else rows.push({t:'c',v:'🎉 مبروك، كده خلصت كل الأقساط'});
+ rows.push({t:'hr'});rows.push({t:'c',v:'شكرًا لالتزامكم'});
+ var LH=40,H=P+(lg?110:0)+48+34+70;rows.forEach(function(r){H+=r.t=='hr'?24:r.t=='box'?r.items.length*LH+24:r.t=='tot'?78:LH});H+=P;
+ var cv=document.createElement('canvas');cv.width=W*sc;cv.height=H*sc;var g=cv.getContext('2d');g.scale(sc,sc);
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';g.strokeStyle='#000';g.direction='rtl';g.textBaseline='middle';
+ var y=P,R0=W-P,L0=P;
+ var ctr=function(t,sz,b){g.font=(b?'bold ':'')+sz+'px '+F;g.textAlign='center';g.fillText(t,W/2,y)};
+ var dash=function(){g.save();g.setLineDash([8,6]);g.lineWidth=1.5;g.beginPath();g.moveTo(L0,y);g.lineTo(R0,y);g.stroke();g.restore()};
+ var kv=function(k,v,x1,x2,yy){g.font='24px '+F;g.textAlign='right';g.fillText(k,x1,yy);g.font='bold 24px '+F;g.textAlign='left';g.direction='rtl';var mw=(x1-x2)*0.62;var t=String(v);while(g.measureText(t).width>mw&&t.length>4)t=t.slice(0,-2);if(t!==String(v))t+='…';g.fillText(t,x2,yy)};
+ if(lg){var lh=90,lw=Math.min(260,lg.width*lh/lg.height);g.drawImage(lg,W/2-lw/2,y,lw,lh);y+=110}
+ y+=18;ctr(d.co||'',34,true);y+=40;ctr(d.br||'',24,false);y+=40;ctr('إيصال سداد قسط',28,true);y+=34;ctr('رقم '+d.no,22,false);y+=30;
+ dash();y+=24;
+ rows.forEach(function(r){
+  if(r.t=='hr'){y+=4;dash();y+=20;return}
+  if(r.t=='r'){kv(r.k,r.v,R0,L0,y+LH/2-4);y+=LH;return}
+  if(r.t=='c'){ctr(r.v,24,true);y+=LH;return}
+  if(r.t=='box'){var bh=r.items.length*LH+12;g.lineWidth=2;g.strokeRect(L0,y,R0-L0,bh);var yy=y+6;r.items.forEach(function(it){kv(it[0],it[1],R0-14,L0+14,yy+LH/2);yy+=LH});y+=bh+12;return}
+  if(r.t=='tot'){y+=6;g.lineWidth=3;g.strokeRect(L0,y,R0-L0,60);var sv=y;y+=30;ctr(r.v,30,true);y=sv+72;return}
+ });
+ try{return await new Promise(function(ok,no){try{cv.toBlob(function(b){b?ok(b):no(new Error('blob'))},'image/png')}catch(e){no(e)}})}catch(e){if(lg&&!noLogo)return rcptImg(d,true);throw e}}
+async function rcptSendImg(d,ph,btn){var b0=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.innerHTML='⏳ بيجهّز الصورة…'}
+ try{var blob=await rcptImg(d),fn='إيصال-'+(d.c.code||d.no)+'-'+d.pd+'.png',file=new File([blob],fn,{type:'image/png'}),cap='🧾 إيصال سداد رقم '+d.no+' — '+(d.cu.full_name||'')+' — '+rn((+d.p.amount)+(+d.p.fine||0))+' ج.م';
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:cap});return}catch(e){if(e&&e.name=='AbortError')return}}
+  var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);
+  msg('الصورة اتحفظت على الجهاز — هيفتحلك شات العميل، اضغط 📎 وابعتها');if(ph)setTimeout(function(){window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(cap),'_blank')},700)
+ }catch(e){msg('معرفتش أجهّز الصورة: '+em(e),1)}finally{if(btn){btn.disabled=false;btn.innerHTML=b0}}}
 async function rcptShow(o){var d;try{d=await rcptLoad(o)}catch(e){return msg(em(e),1)}
  var ph=waPhone(d.cu.phone),tx=rcptText(d),m=document.createElement('div');m.className='md';
  m.innerHTML='<div class="card" style="max-width:420px;margin:6vh auto 0"><div class="row"><h2>🧾 إيصال السداد</h2><button class="btn sm" data-x="1">إغلاق</button></div><div style="background:#fff;border:1px solid var(--ln);border-radius:8px;padding:8px;max-height:52vh;overflow:auto">'+rcptHtml(d)+'</div>'+
-  '<div class="pay"><button class="btn am" data-rpw="80">🖨 طباعة (80 مم)</button><button class="btn" data-rpw="58">🖨 طباعة (58 مم)</button>'+(ph?'<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/'+ph+'?text='+encodeURIComponent(tx)+'">'+WA_ICO+' ابعت للعميل واتساب</a>':'<span class="hint neg">رقم العميل مش صحيح، مينفعش نبعت واتساب.</span>')+'</div></div>';
- document.body.appendChild(m);m.onclick=function(e){var t=e.target.closest&&e.target.closest('a,button');if(e.target==m||(t&&t.getAttribute('data-x')))return m.remove();if(t&&t.getAttribute('data-rpw'))doPrint(rcptHtml(d,+t.getAttribute('data-rpw')))}}
+  '<div class="pay"><button class="btn wa" data-rimg="1">'+WA_ICO+' ابعت الإيصال صورة</button><button class="btn am" data-rpw="80">🖨 طباعة (80 مم)</button><button class="btn" data-rpw="58">🖨 طباعة (58 مم)</button></div><div class="pay">'+(ph?'<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/'+ph+'?text='+encodeURIComponent(tx)+'">✍️ ابعت كتابة بدل الصورة</a>':'<span class="hint neg">رقم العميل مش صحيح — تقدر تبعت الصورة وتختار الشات بنفسك.</span>')+'</div><p class="hint">«ابعت الإيصال صورة» بيفتح قايمة المشاركة: اختار واتساب وبعدين العميل.</p></div>';
+ document.body.appendChild(m);m.onclick=function(e){var t=e.target.closest&&e.target.closest('a,button');if(e.target==m||(t&&t.getAttribute('data-x')))return m.remove();if(t&&t.getAttribute('data-rpw'))doPrint(rcptHtml(d,+t.getAttribute('data-rpw')));if(t&&t.getAttribute('data-rimg'))rcptSendImg(d,ph,t)}}
 // ===== حذف حساب موظف (للمدير العام، بكلمة السر)
 function udelDlg(id){var u=S.profiles.filter(function(p){return p.id==id})[0];if(!u)return;
  var oth=S.profiles.filter(function(p){return p.id!=id&&p.active&&!p.deleted_at}),m=document.createElement('div');m.className='md';
