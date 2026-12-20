@@ -4540,7 +4540,7 @@ async function wrnOpen(id){var r=await Promise.all([sb.from('contracts').select(
   sb.from('app_settings').select('value').eq('key','warn_cfg').limit(1)]);
  if(r[0].error)return msg(em(r[0].error),1);var c=r[0].data,cu=c.customers||{},un0=(r[1].data||[]).filter(function(x){return +x.amount-(+x.paid||0)>0.009}),
   amt=Math.round(un0.reduce(function(s2,x){return s2+(+x.amount-(+x.paid||0))},0)*100)/100,days=un0.length?Math.round((new Date(today)-new Date(un0[0].due_date))/864e5):0,
-  cfg=(((r[3].data||[])[0]||{}).value)||{},prev=r[2].data||[],kind=days>=60?'w60':'w30',g1=c.guarantor||{},g2=c.guarantor2||{},tr0=(prev.filter(function(w){return w.trust_amount})[0]||{}).trust_amount||'',job0='بدون';
+  cfg=(((r[3].data||[])[0]||{}).value)||{},prev=r[2].data||[],kind=days>=60?'w60':'w30',g1=c.guarantor||{},g2=c.guarantor2||{},tr0=(prev.filter(function(w){return w.trust_amount})[0]||{}).trust_amount||cfg.trust||75000,job0='بدون';
  if(cu.national_id){try{var jr=await sb.from('investigations').select('job_title,employer_name').eq('national_id',cu.national_id).order('created_at',{ascending:false}).limit(1);var jj=(jr.data||[])[0];if(jj&&(jj.job_title||jj.employer_name))job0=[jj.job_title,jj.employer_name].filter(Boolean).join(' — ')}catch(e){}}
  var old=$('#wrnm');if(old)old.remove();var m=document.createElement('div');m.id='wrnm';m.className='md';
  var ck=function(id2,lb,on,dis){return '<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="'+id2+'"'+(on?' checked':'')+(dis?' disabled':'')+'> '+lb+'</label>'};
@@ -4564,7 +4564,7 @@ async function wrnOpen(id){var r=await Promise.all([sb.from('contracts').select(
   var o={kind:k,ppl:ppl,addr:$('#wrad').value.trim(),code:c.code,prod:c.product_name,amount:a,co:BR.full||BR.n,officer:$('#wro').value.trim(),phone:$('#wrp').value.trim(),date:today.split('-').reverse().join(' / '),day:AR_DAYS[new Date(today+'T12:00:00').getDay()],trust:+$('#wrt').value||0,bail:+$('#wrbl').value||0,fees:+$('#wrfe').value||0};
   if(k=='w60'&&o.trust<=0)return msg('اكتب قيمة إيصال الأمانة',1);
   t.disabled=true;
-  if($('#wrsv')&&$('#wrsv').checked){var sv=await sb.from('app_settings').upsert({tenant_id:S.me.tenant_id,key:'warn_cfg',value:Object.assign({},cfg,{officer:o.officer,phone:o.phone,bail:o.bail||cfg.bail||5000,fees:o.fees||cfg.fees||5000}),updated_at:new Date().toISOString()});if(sv.error)msg('مقدرتش أحفظ بيانات المسؤول: '+em(sv.error),1)}
+  if($('#wrsv')&&$('#wrsv').checked){var sv=await sb.from('app_settings').upsert({tenant_id:S.me.tenant_id,key:'warn_cfg',value:Object.assign({},cfg,{officer:o.officer,phone:o.phone,trust:cfg.trust||75000,bail:o.bail||cfg.bail||5000,fees:o.fees||cfg.fees||5000}),updated_at:new Date().toISOString()});if(sv.error)msg('مقدرتش أحفظ بيانات المسؤول: '+em(sv.error),1)}
   var lg=await sb.from('contract_warnings').insert({contract_id:c.id,kind:k,amount:a,days:days,trust_amount:k=='w60'?o.trust:null});t.disabled=false;if(lg.error)msg('الإنذار هيتطبع بس مقدرتش أسجله على العقد: '+em(lg.error),1);
   m.remove();doPrint(k=='w60'?wrnMahdarHtml(o):wrnHtml(o))}}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-wrn]');if(!b)return;e.preventDefault();e.stopPropagation();wrnOpen(b.getAttribute('data-wrn'))},true);
