@@ -4497,7 +4497,7 @@ async function bioOffer(){try{if(!S.me||bioGet(S.me.id)||localStorage.getItem('a
  document.body.appendChild(m);m.onclick=async function(e){if(e.target.getAttribute('data-n')||e.target===m)return m.remove();if(e.target.getAttribute('data-y')){e.target.disabled=true;try{await bioEnroll();msg('اتفعّل الدخول بالبصمة ✅')}catch(x){if(!(x&&x.name=='NotAllowedError'))msg('معرفتش أفعّل البصمة: '+em(x),1)}m.remove()}}}
 
 /* ---------- إنذار العميل المتأخر (30 يوم / 60 يوم) ---------- */
-var WRN_T={w30:{t:'إنذار',d:'تأخير 30 يوم (قسطين)'},w60:{t:'إنذار نهائي',d:'تأخير 60 يوم (3 أقساط)'}};
+var WRN_T={w30:{t:'إنذار',d:'تأخير 30 يوم (قسطين)'},w60:{t:'نسخة محضر',d:'تأخير 60 يوم (3 أقساط) — نسختين'}};
 function wrnSex(nid){nid=String(nid||'');return /^\d{14}$/.test(nid)?(+nid[12]%2?'m':'f'):''}
 function wrnTo(sx){return sx=='f'?'إلى السيدة':sx=='m'?'إلى السيد':'إلى السيد/ة'}
 function wrnBody(kind,co){var c=esc(co);
@@ -4514,13 +4514,34 @@ function wrnHtml(o){var tile='data:image/svg+xml,'+encodeURIComponent('<svg xmln
   '<div class="wrn"><div class="in"><h1>'+WRN_T[o.kind].t+'</h1>'+ppl+(o.addr?L('محل الإقامة',esc(o.addr)):'')+(o.code?L('كود العقد','<bdi>'+esc(o.code)+'</bdi>'+(o.prod?' — '+esc(o.prod):'')):'')+L('إجمالي المديونية حتى تاريخه','<bdi>'+n(o.amount)+'</bdi> جنيه')+
   '<div class="gr">تحية طيبة وبعد ..........</div>'+wrnBody(o.kind,o.co).map(function(t){return '<p>* '+t+'</p>'}).join('')+
   '<div class="ft">'+(o.officer?'<div>مسؤول قسم الشؤون القانونية : '+esc(o.officer)+'</div>':'')+(o.phone?'<div>تليفون : <bdi>'+esc(o.phone)+'</bdi></div>':'')+'<div class="r"><span>تحريرًا في : <bdi>'+esc(o.date)+'</bdi></span><span>توقيع المستلم: ..........................</span></div></div></div></div>'}
+function arWords(n){n=Math.floor(Math.abs(+n||0));if(!n)return 'صفر';
+ var O=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'],T=['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'],H=['','مائة','مائتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'];
+ var g=function(x,mud){var h=Math.floor(x/100),r=x%100,p=[];if(h)p.push(h==2&&mud&&!r?'مائتا':H[h]);if(r)p.push(r<20?O[r]:(r%10?O[r%10]+' و'+T[Math.floor(r/10)]:T[Math.floor(r/10)]));return p.join(' و')};
+ var sc=function(x,one,two,pl,sg){if(!x)return '';if(x==1)return one;if(x==2)return two;if(x<=10)return g(x)+' '+pl;return g(x,1)+' '+sg+(x%100>10?'ًا':'')};
+ var m=Math.floor(n/1e6)%1000,t=Math.floor(n/1e3)%1000,u=n%1000,p=[];
+ if(m)p.push(sc(m,'مليون','مليونان','ملايين','مليون'));if(t)p.push(sc(t,'ألف','ألفان','آلاف','ألف'));if(u)p.push(g(u));return p.join(' و')}
+var AR_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function wrnMahdar(o,sign){var k=o.ppl.length,du=k==2,pl=k>2,
+  w=function(a,b,c){return k==1?a:du?b:c};
+ var hd='<div class="mr"><span>إنه في يوم : <b>'+o.day+'</b></span><span>الموافق : <b><bdi>'+esc(o.date)+'</bdi></b></span></div>';
+ var pp=o.ppl.map(function(p,i){return '<div class="mr"><span>'+(i==0?'حضر إلى ديوان القسم لتضرر موكله من ':'')+(k>1?(i+1)+' - ':'')+'المدعو / <b>'+esc(p.name)+'</b></span>'+(p.nid?'<span>رقم قومي / <b><bdi>'+esc(p.nid)+'</bdi></b></span>':'')+'</div><div class="mr sub"><span>ويعمل المدعو / '+esc(p.job||'بدون')+'</span><span>وصفته / المشكو في حقه</span></div>'}).join('');
+ var adr='<div class="mr"><span>'+w('المقيم','المقيمان','المقيمون')+' بعنوان : '+esc(o.addr||'')+'</span></div>';
+ return '<div class="mh"><div class="in">'+hd+pp+adr+
+  '<p class="big">وذلك '+w('لقيامه','لقيامهما','لقيامهم')+' باستلام مبلغ مالي وقدره/ '+esc(arWords(o.trust))+' جنيهًا مصريًا فقط على سبيل الأمانة لتوصيلهم، لكن '+w('المشكو في حقه قام باختلاسه لنفسه','المشكوان في حقهما قاما باختلاسه لنفسهما','المشكو في حقهم قاموا باختلاسه لأنفسهم')+'.</p>'+
+  '<div class="qa"><b>البيانات:</b><div>س: متى حدث ذلك ؟</div><div>ج: من حوالي شهرين.</div><div>س: ما سبب تسليمك المبلغ للمشكو في حقه ؟</div><div>ج: على سبيل الأمانة.</div><div>س: هل معك ما يثبت استلام المشكو في حقه للمبلغ ؟</div><div>ج: نعم قدمت أصل وصورة من الإيصال محرر في حقه ونظر وأرفق صورة منه بالمحضر والاطلاع على الأصل وإعادته.</div><div>س: وما هو عنوان المشكو في حقه ؟</div><div class="n">'+w('المقيم','المقيمان','المقيمون')+' بعنوان : '+esc(o.addr||'')+'</div></div>'+
+  '<p>* هذه تُعتبر نسخة من محضر سيتم تحريره إذا لم يتم الدفع خلال مهلة أقصاها 48 ساعة من تاريخه، وهذه ليست صورة رسمية ولكن ترفق للاطلاع فقط وإعلام العميل بما سيتم في حقه في حال امتناعه عن السداد الفوري.</p>'+
+  '<p>* يرجى العلم أنه في حال اتخاذ الإجراءات القانونية اللازمة نلزمكم بكافة المصاريف الجنائية والقضائية والتي قد تصل إلى كفالة <bdi>'+n(o.bail)+'</bdi>ج وأتعاب محاماة للمصالحة تصل إلى <bdi>'+n(o.fees)+'</bdi>ج وإلزامكم بدفع الديون المستحقة كاملة.</p>'+
+  (sign?'<p class="big" style="margin-top:28px">* إمضاء المشكو في حقه بإعلامه واستلامه النسخة الخاصة به .</p><div class="dots">..............................................................</div>':'')+
+  '</div></div>'}
+function wrnMahdarHtml(o){return '<style>@page{size:A4;margin:8mm}.mh{border:4px solid #333;padding:4px;max-width:190mm;margin:0 auto;font-family:Cairo,Tahoma,Arial,sans-serif;color:#000;direction:rtl;page-break-after:always;break-after:page}.mh:last-child{page-break-after:auto;break-after:auto}.mh .in{border:1.5px solid #333;padding:24px 26px;min-height:262mm;box-sizing:border-box}.mh .mr{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14.5px;margin:9px 0}.mh .mr.sub{padding-inline-start:40px}.mh p{font-size:15px;line-height:1.95;margin:12px 0;font-weight:600;text-align:justify}.mh p.big{font-size:16px;font-weight:800}.mh .qa{font-size:15px;line-height:2.1;font-weight:700}.mh .qa .n{font-weight:500;font-size:14px}.mh .dots{margin-top:22px;font-size:16px}</style>'+wrnMahdar(o,1)+wrnMahdar(o,0)}
 async function wrnOpen(id){var r=await Promise.all([sb.from('contracts').select('id,code,status,branch_id,product_name,guarantor,guarantor2,customers(full_name,national_id,address,id_address)').eq('id',id).single(),
   sb.from('installments').select('due_date,amount,paid').eq('contract_id',id).lte('due_date',today).order('due_date'),
-  sb.from('contract_warnings').select('kind,amount,days,created_at,created_by').eq('contract_id',id).order('created_at',{ascending:false}).limit(10),
+  sb.from('contract_warnings').select('kind,amount,days,created_at,created_by,trust_amount').eq('contract_id',id).order('created_at',{ascending:false}).limit(10),
   sb.from('app_settings').select('value').eq('key','warn_cfg').limit(1)]);
  if(r[0].error)return msg(em(r[0].error),1);var c=r[0].data,cu=c.customers||{},un0=(r[1].data||[]).filter(function(x){return +x.amount-(+x.paid||0)>0.009}),
   amt=Math.round(un0.reduce(function(s2,x){return s2+(+x.amount-(+x.paid||0))},0)*100)/100,days=un0.length?Math.round((new Date(today)-new Date(un0[0].due_date))/864e5):0,
-  cfg=(((r[3].data||[])[0]||{}).value)||{},prev=r[2].data||[],kind=days>=60?'w60':'w30',g1=c.guarantor||{},g2=c.guarantor2||{};
+  cfg=(((r[3].data||[])[0]||{}).value)||{},prev=r[2].data||[],kind=days>=60?'w60':'w30',g1=c.guarantor||{},g2=c.guarantor2||{},tr0=(prev.filter(function(w){return w.trust_amount})[0]||{}).trust_amount||'',job0='بدون';
+ if(cu.national_id){try{var jr=await sb.from('investigations').select('job_title,employer_name').eq('national_id',cu.national_id).order('created_at',{ascending:false}).limit(1);var jj=(jr.data||[])[0];if(jj&&(jj.job_title||jj.employer_name))job0=[jj.job_title,jj.employer_name].filter(Boolean).join(' — ')}catch(e){}}
  var old=$('#wrnm');if(old)old.remove();var m=document.createElement('div');m.id='wrnm';m.className='md';
  var ck=function(id2,lb,on,dis){return '<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="'+id2+'"'+(on?' checked':'')+(dis?' disabled':'')+'> '+lb+'</label>'};
  m.innerHTML='<div class="card" style="max-width:560px;margin:5vh auto 0"><div class="row"><h2>⚠️ إنذار للعميل</h2><button class="btn sm" data-x="1">إغلاق</button></div>'+
@@ -4528,18 +4549,22 @@ async function wrnOpen(id){var r=await Promise.all([sb.from('contracts').select(
   (days<30?'<div class="alert">العميل لسه مكملش 30 يوم تأخير.</div>':'')+
   (prev.length?'<div class="hint">إنذارات سابقة: '+prev.map(function(w){return (WRN_T[w.kind]||{}).t+' '+fd(ldate(w.created_at))+' ('+esc(un(w.created_by)||'')+')'}).join(' · ')+'</div>':'')+
   '<div class="f"><div><label for="wrk">نوع الإنذار</label><select id="wrk">'+['w30','w60'].map(function(k){return '<option value="'+k+'"'+(k==kind?' selected':'')+'>'+WRN_T[k].t+' — '+WRN_T[k].d+'</option>'}).join('')+'</select></div><div><label for="wra">إجمالي المديونية حتى تاريخه</label><input id="wra" type="number" min="0" value="'+amt+'"></div>'+
+  '<div id="wr60" style="grid-column:1/-1;display:'+(kind=='w60'?'':'none')+'"><div class="f"><div><label for="wrt">قيمة إيصال الأمانة (ج.م)</label><input id="wrt" type="number" min="0" value="'+tr0+'"><div class="hint" id="wrtw"></div></div><div><label for="wrj0">شغل المشتري</label><input id="wrj0" value="'+esc(job0)+'"></div><div><label for="wrj1">شغل الضامن الأول</label><input id="wrj1" value="بدون"></div><div><label for="wrj2">شغل الضامن الثاني</label><input id="wrj2" value="بدون"></div><div><label for="wrbl">الكفالة (ج.م)</label><input id="wrbl" type="number" min="0" value="'+(cfg.bail||5000)+'"></div><div><label for="wrfe">أتعاب المحاماة للمصالحة (ج.م)</label><input id="wrfe" type="number" min="0" value="'+(cfg.fees||5000)+'"></div></div><div class="hint">بيطلع صفحتين: نسخة بإمضاء العميل ترجع للفرع، ونسخة للعميل.</div></div>'+
   '<div style="grid-column:1/-1"><label for="wrad">محل الإقامة</label><input id="wrad" value="'+esc(cu.address||cu.id_address||'')+'"></div>'+
   '<div style="grid-column:1/-1"><b>موجّه إلى</b>'+ck('wrb','المشتري: '+esc(cu.full_name||''),1)+ck('wrg1','الضامن الأول: '+esc(g1.name||'—'),!!g1.name,!g1.name)+ck('wrg2','الضامن الثاني: '+esc(g2.name||'—'),false,!g2.name)+'</div>'+
   '<div><label for="wro">مسؤول الشؤون القانونية</label><input id="wro" value="'+esc(cfg.officer||'')+'"></div><div><label for="wrp">التليفون</label><input id="wrp" inputmode="tel" value="'+esc(cfg.phone||'')+'"></div></div>'+
   ((can('legal.reassign')||S.me.role=='system_admin')?'<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wrsv"> احفظ اسم المسؤول والتليفون لكل الإنذارات</label>':'')+
   '<div class="pay"><button class="btn am" id="wrgo">🖨 طباعة / حفظ PDF</button></div><p class="hint">من شاشة الطباعة اختار «حفظ كـ PDF» لو عايز ملف. الإنذار بيتسجل على العقد.</p></div>';
  document.body.appendChild(m);
+ var tw=function(){var v=+$('#wrt').value||0;$('#wrtw').textContent=v?arWords(v)+' جنيهًا':''};tw();$('#wrt').oninput=tw;
+ $('#wrk').onchange=function(){$('#wr60').style.display=this.value=='w60'?'':'none'};
  m.onclick=async function(e){var t=e.target;if(t===m||t.getAttribute('data-x'))return m.remove();if(t.id!='wrgo')return;
-  var ppl=[];if($('#wrb').checked)ppl.push({name:cu.full_name,nid:cu.national_id});if($('#wrg1').checked&&g1.name)ppl.push({name:g1.name,nid:g1.national_id});if($('#wrg2').checked&&g2.name)ppl.push({name:g2.name,nid:g2.national_id});
+  var ppl=[];if($('#wrb').checked)ppl.push({name:cu.full_name,nid:cu.national_id,job:$('#wrj0').value.trim()});if($('#wrg1').checked&&g1.name)ppl.push({name:g1.name,nid:g1.national_id,job:$('#wrj1').value.trim()});if($('#wrg2').checked&&g2.name)ppl.push({name:g2.name,nid:g2.national_id,job:$('#wrj2').value.trim()});
   if(!ppl.length)return msg('اختار مين الإنذار موجّه له',1);var k=$('#wrk').value,a=+$('#wra').value||0;if(a<=0)return msg('اكتب المديونية',1);
-  var o={kind:k,ppl:ppl,addr:$('#wrad').value.trim(),code:c.code,prod:c.product_name,amount:a,co:BR.full||BR.n,officer:$('#wro').value.trim(),phone:$('#wrp').value.trim(),date:today.split('-').reverse().join(' / ')};
+  var o={kind:k,ppl:ppl,addr:$('#wrad').value.trim(),code:c.code,prod:c.product_name,amount:a,co:BR.full||BR.n,officer:$('#wro').value.trim(),phone:$('#wrp').value.trim(),date:today.split('-').reverse().join(' / '),day:AR_DAYS[new Date(today+'T12:00:00').getDay()],trust:+$('#wrt').value||0,bail:+$('#wrbl').value||0,fees:+$('#wrfe').value||0};
+  if(k=='w60'&&o.trust<=0)return msg('اكتب قيمة إيصال الأمانة',1);
   t.disabled=true;
-  if($('#wrsv')&&$('#wrsv').checked){var sv=await sb.from('app_settings').upsert({tenant_id:S.me.tenant_id,key:'warn_cfg',value:{officer:o.officer,phone:o.phone},updated_at:new Date().toISOString()});if(sv.error)msg('مقدرتش أحفظ بيانات المسؤول: '+em(sv.error),1)}
-  var lg=await sb.from('contract_warnings').insert({contract_id:c.id,kind:k,amount:a,days:days});t.disabled=false;if(lg.error)msg('الإنذار هيتطبع بس مقدرتش أسجله على العقد: '+em(lg.error),1);
-  m.remove();doPrint(wrnHtml(o))}}
+  if($('#wrsv')&&$('#wrsv').checked){var sv=await sb.from('app_settings').upsert({tenant_id:S.me.tenant_id,key:'warn_cfg',value:Object.assign({},cfg,{officer:o.officer,phone:o.phone,bail:o.bail||cfg.bail||5000,fees:o.fees||cfg.fees||5000}),updated_at:new Date().toISOString()});if(sv.error)msg('مقدرتش أحفظ بيانات المسؤول: '+em(sv.error),1)}
+  var lg=await sb.from('contract_warnings').insert({contract_id:c.id,kind:k,amount:a,days:days,trust_amount:k=='w60'?o.trust:null});t.disabled=false;if(lg.error)msg('الإنذار هيتطبع بس مقدرتش أسجله على العقد: '+em(lg.error),1);
+  m.remove();doPrint(k=='w60'?wrnMahdarHtml(o):wrnHtml(o))}}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-wrn]');if(!b)return;e.preventDefault();e.stopPropagation();wrnOpen(b.getAttribute('data-wrn'))},true);
