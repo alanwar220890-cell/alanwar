@@ -4323,7 +4323,8 @@ function dlBad(name,head,rows){dlx(name,XL.write([{name:'البيانات',head:
 // ===== التأكد إن الموبايل شغال على آخر نسخة من البرنامج
 var APPV=(function(){try{var x=document.querySelector('script[src*="app.js?v="]');return x?(x.getAttribute('src').match(/v=(\d+)/)||[])[1]:''}catch(e){return ''}})();
 async function appHardReload(){try{if(window.caches){var k=await caches.keys();await Promise.all(k.map(function(n){return caches.delete(n)}))}}catch(e){}
- try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister()}))}}catch(e){}
+ // منلغيش تسجيل الـ service worker: إلغاؤه بيمسح اشتراك الإشعارات. بنطلب تحديثه بس
+ try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.update().catch(function(){})}))}}catch(e){}
  location.replace(location.pathname+'?r='+Date.now())}
 async function verCheck(){try{if(!APPV||location.protocol!='https:')return;var t=await (await fetch('index.html?nc='+Date.now(),{cache:'no-store'})).text(),m=t.match(/app\.js\?v=(\d+)/);
  if(m&&m[1]!=APPV&&verAuto(m[1])){try{sessionStorage.setItem('verdone',m[1])}catch(e){}msg('بيحمّل النسخة الجديدة من البرنامج…');return appHardReload()}
@@ -4463,7 +4464,7 @@ document.addEventListener('click',async function(e){var t=e.target.closest&&e.ta
 document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('[data-cnew]');if(!t)return;e.preventDefault();e.stopPropagation();S.conRenew={cid:t.getAttribute('data-cnew'),oid:null,fid:null};S.ccf=Object.assign(S.ccf||{},{q:'',st:'',b:'',e:''});go('con')},true);
 
 /* ---------- قفل البرنامج بالبصمة / الوش (WebAuthn على جهاز الموظف) ---------- */
-function b64u(b){var a=new Uint8Array(b),s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function bioB64(b){var a=new Uint8Array(b),s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function ub64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a.buffer}
 function bioGet(uid){if(!uid)return null;try{return JSON.parse(localStorage.getItem('alw_bio_'+uid)||'null')}catch(e){return null}}
 function bioOk(){return !!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext)}
@@ -4472,7 +4473,7 @@ function bioIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigato
 async function bioEnroll(){var uid=S.me.id,ch=crypto.getRandomValues(new Uint8Array(32));
  var c=await navigator.credentials.create({publicKey:{challenge:ch,rp:{name:(BR.n||'ALANWAR AI'),id:location.hostname},user:{id:new TextEncoder().encode(uid),name:S.me.email||uid,displayName:S.me.full_name||'موظف'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000,attestation:'none'}});
  if(!c)throw new Error('مفيش بصمة اتسجلت');
- localStorage.setItem('alw_bio_'+uid,JSON.stringify({id:b64u(c.rawId),at:new Date().toISOString(),nm:S.me.full_name||''}));
+ localStorage.setItem('alw_bio_'+uid,JSON.stringify({id:bioB64(c.rawId),at:new Date().toISOString(),nm:S.me.full_name||''}));
  try{await sb.rpc('log_sec_event',{p_kind:'bio_on',p_note:navigator.userAgent.slice(0,120)})}catch(e){}}
 async function bioCheck(rec){var ch=crypto.getRandomValues(new Uint8Array(32));
  var a=await navigator.credentials.get({publicKey:{challenge:ch,allowCredentials:[{type:'public-key',id:ub64(rec.id)}],userVerification:'required',timeout:60000,rpId:location.hostname}});
