@@ -487,7 +487,7 @@ async function vCust(){
     var o={full_name:g('name').replace(/\s+/g,' '),phone:ph||null,national_id:ni||null,customer_code:g('code')||null,address:g('addr')||null,id_address:g('idaddr')||null,monthly_income:g('inc')?+cuDig(g('inc')).replace(/[^0-9.]/g,'')||null:null};
     var z=g('zone');if(z){o.zone_id=zmap[cuNorm(z)]||null;if(!o.zone_id)warnZ++}
     var h=cuNorm(g('hs'));if(h){if(/تمليك|owned/i.test(h))o.housing='owned';else if(/جديد|new_rent/i.test(h))o.housing='new_rent';else if(/ايجار|old_rent/i.test(h))o.housing='old_rent';else er.push('نوع السكن غير معروف')}
-    var mk=cuNorm(g('mk'));o.marketing_consent=/^(نعم|yes|y|1|true|موافق)$/i.test(mk);o.consent_at=o.marketing_consent?new Date().toISOString():null;
+    var mk=cuNorm(g('mk'));o.marketing_consent=!/^(لا|no|n|0|false|غير موافق|مش موافق|رافض|مرفوض)$/i.test(mk);o.consent_at=o.marketing_consent?new Date().toISOString():null;
     var bs=g('br');if(bs){o.branch_id=bmap[cuNorm(bs)];if(!o.branch_id)er.push('الفرع غير معروف')}else o.branch_id=defBr;o.assigned_to=ciw;var em0=g('emp');if(em0){var eid=EMP.get(em0);if(eid=='dup')er.push('اسم الموظف متكرر، اكتبه زي ما هو في البرنامج');else if(!eid)er.push('الموظف «'+em0+'» مش موجود');else o.assigned_to=eid}
     if(o.branch_id&&!can('all_branches')&&S.me.branch_id&&o.branch_id!=S.me.branch_id)er.push('فرع غير مسموح لك');
     if(!o.branch_id&&!er.length)er.push('الفرع غير محدد');
@@ -871,7 +871,7 @@ async function vCon(md){var Q=md==='q'&&vCon._r&&$('#conlist');
      g_name:g('gname')||null,g_relation:g('grel')||null,g_phone:cuDig(g('gphone')).replace(/[^0-9]/g,'')||null,g_nid:cuDig(g('gnid')).replace(/[^0-9]/g,'')||null,g_address:g('gaddr')||null,g_id_address:g('gida')||null,notes:g('notes')||null,
      id_address:g('idaddr')||null,monthly_income:kNum(g('inc')),g2_name:g('g2name')||null,g2_relation:g('g2rel')||null,g2_phone:cuDig(g('g2phone')).replace(/[^0-9]/g,'')||null,g2_nid:cuDig(g('g2nid')).replace(/[^0-9]/g,'')||null,g2_address:g('g2addr')||null};
     var zz=g('zone');if(zz)o.zone_id=zmap[cuNorm(zz)]||null;var hh=cuNorm(g('hs'));if(hh){if(/تمليك/.test(hh))o.housing='owned';else if(/جديد/.test(hh))o.housing='new_rent';else if(/ايجار/.test(hh))o.housing='old_rent';else er.push('نوع السكن غير معروف')}
-    var mk0=cuNorm(g('mk'));if(mk0)o.marketing_consent=/^(نعم|yes|1|true|موافق)$/i.test(mk0);
+    var mk0=cuNorm(g('mk'));o.marketing_consent=!(mk0&&/^(لا|no|n|0|false|غير موافق|مش موافق|رافض|مرفوض)$/i.test(mk0));
     var pr0=o.product_name&&pmap[cuNorm(o.product_name)];if(pr0){o.product_id=pr0.id;o.product_name=pr0.name;if(!g('rate'))o.annual_rate=+pr0.annual_rate||0}
     [['seller','seller_id','موظف المبيعات'],['emp','assigned_to','الموظف المسؤول']].forEach(function(f){var v0=g(f[0]);if(!v0)return;var id0=EMP.get(v0),mv=VM.emp[cuNorm(v0)];if(!id0||id0=='dup'){if(mv=='_skip')return;if(mv){o[f[1]]=mv;return}UE[v0]=1;er.push(f[2]+' «'+v0+'» مش معروف — اربطه في «ربط القيم» فوق')}else o[f[1]]=id0});
     if(o.g2_nid&&!/^[0-9]{14}$/.test(o.g2_nid))er.push('الرقم القومي للضامن الثاني لازم 14 رقم');
