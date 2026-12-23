@@ -3346,7 +3346,7 @@ function jrPage(d,branch){var dt=new Date(d.day+'T12:00:00'),B='#1a3d9c',RD='#c0
  if((+d.other_in||0)>0.009)row(head('إيرادات أخرى'),d.other_in,null,null,{b:1});
  var EX=(d.exp_goods||[]).concat(d.exp_other||[]);if(EX.length){row(head('مصاريف'),null,null,null,{b:1,c:RD});EX.forEach(function(x){row(esc(x.desc||x.cat||''),null,x.amount,null,{c:RD})})}
  if((+d.handover||0)>0.009)row(head('توريد للإدارة / البنك'),null,d.handover,null,{b:1,c:RD});
- row('<span style="color:#555">الإجمالي</span>',d.in,d.out,null,{c:'#555'});
+ row('<span style="color:#555">الإجمالي</span>',d.in,d.out,(+d.opening||0)+(+d.in||0),{c:'#555'}); // خانة الرصيد: رصيد سابق + الوارد
  row('الرصيد الحالي',null,null,d.closing,{c:'#111',b:1});
  if(d.counted!=null&&Math.abs(+d.counted-(+d.closing))>0.009)row('المعدود فعلًا في الخزنة <small>(فرق '+num(+d.counted-(+d.closing))+')</small>',null,null,d.counted,{c:'#111',b:1});
  var fill=Math.max(0,30-rows.length),empty='';for(var i=0;i<fill;i++)empty+='<tr><td class="jb"></td><td class="jn"></td><td class="jn"></td><td class="jn"></td></tr>';
