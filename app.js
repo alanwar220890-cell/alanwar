@@ -2299,7 +2299,7 @@ async function vPos(){var v=$('#v'),G=POS,BR=posBrs(),tabs=[['sell','🛒 بيع
  v.querySelectorAll('[data-pst]').forEach(function(b){b.onclick=function(){G.tab=b.getAttribute('data-pst');vPos()}});
  var sb3=$('#psbr');if(sb3)sb3.onchange=function(){if(G.cart.length&&!confirm('الفاتورة اللي مفتوحة هتتمسح. تكمل؟')){this.value=G.br;return}G.br=this.value;G.cart=[];vPos()};
  if(G.tab=='sell')return posSell();if(G.tab=='list')return posList();return posDueList()}
-async function posLoadStock(){var G=POS,r=await Promise.all([sb.from('items').select('*').eq('active',true).order('name').limit(3000),sb.from('stock_qty').select('*').eq('branch_id',G.br).limit(5000)]);G.items=r[0].data||[];G.IM={};G.items.forEach(function(i){G.IM[i.id]=i});G.SQ={};(r[1].data||[]).forEach(function(q){G.SQ[q.item_id+'|'+q.pool]=q.qty})}
+async function posLoadStock(){var G=POS,r=await Promise.all([sb.from('items').select('*').eq('active',true).order('name').limit(3000),sb.from('stock_qty').select('*').eq('branch_id',G.br).limit(5000),sb.from('stock_units').select('item_id').eq('branch_id',G.br).eq('status','in').limit(20000)]);G.items=r[0].data||[];G.IM={};G.items.forEach(function(i){G.IM[i.id]=i});G.SQ={};(r[1].data||[]).forEach(function(q){G.SQ[q.item_id+'|'+q.pool]=q.qty});(r[2].data||[]).forEach(function(u){var k=u.item_id+'|main';G.SQ[k]=(G.SQ[k]||0)+1})}
 function posPool(){return 'main'}
 async function posSell(){var G=POS;if(!G.items)await posLoadStock();posDraw()}
 function posSub(){return POS.cart.reduce(function(s,l){return s+(+l.price||0)*(l.serial?1:(+l.qty||0))},0)}
@@ -2347,8 +2347,8 @@ async function posCode(c){var G=POS;c=String(c||'').trim();if(!c)return;var C=c.
  if(G.cart.some(function(l){return l.serial&&l.serial.toUpperCase()==C}))return msg('الجهاز ده في الفاتورة خلاص',1);
  var x=await sb.rpc('stock_find',{p_code:C});if(x.error)return msg(em(x.error),1);var d=x.data||{};
  if(d.kind=='item'){if(d.item.track=='code'){G.IM[d.item.id]=d.item;return posAddCode(d.item)}return msg('ده كود الموديل. امسح سيريال الجهاز نفسه',1)}
- if(d.kind!='unit')return msg('«'+C+'» مش متسجل في المخزون',1);
- var u=d.unit,it=d.item;if(u.status!='in')return msg('الجهاز ده '+({sold:'اتباع قبل كده',moving:'في الطريق لفرع',returned:'مرتجع',out:'خرج من المخزن'})[u.status],1);
+ if(d.kind!='unit')return posNew(C);
+ var u=d.unit,it=d.item;$('#psug')&&($('#psug').innerHTML='');if(u.status!='in')return msg('الجهاز ده '+({sold:'اتباع قبل كده',moving:'في الطريق لفرع',returned:'مرتجع',out:'خرج من المخزن'})[u.status],1);
  if(u.branch_id!=G.br)return msg('الجهاز ده متسجل في '+(d.branch||'فرع تاني'),1);if(u.pool!=posPool())return msg('الجهاز ده في مخزون '+(u.pool=='inst'?'التقسيط':'الكاش'),1);
  G.IM[it.id]=it;G.cart.push({item_id:it.id,serial:u.serial,qty:1,price:it.sell_price==null?'':it.sell_price});msg('+ '+it.name)}
 // ===== الفواتير
@@ -4713,3 +4713,15 @@ async function posUnits(it){var G=POS,bx=$('#psug');var r=await sb.from('stock_u
  if(!U.length)return msg('«'+it.name+'» مفيش منه أجهزة متاحة في الفرع ده',1);
  if(U.length==1){await posCode(U[0].serial);return posDraw()}
  bx.innerHTML='<div class="card" style="padding:6px"><b>'+esc(it.name)+'</b> <span class="hint">— اختار السيريال اللي هتبيعه</span>'+U.map(function(u){return '<button class="btn sm" style="margin:3px;direction:ltr" data-psu="'+esc(u.serial)+'">'+esc(u.serial)+'</button>'}).join('')+'</div>'}
+
+/* الكاشير: سيريال مش متسجل في المخزون → تسجيله وبيعه */
+function posNew(C){var G=POS,bx=$('#psug');var ok=can('stk.buy')||can('stk.items')||S.me.role=='system_admin';
+ if(!ok||!bx)return msg('«'+C+'» مش متسجل في المخزون. لازم يتسجل الأول من فاتورة شراء (اطلبه من المسؤول عن المخزون)',1);
+ bx.innerHTML='<div class="card" style="padding:8px;border:2px solid var(--am)"><b>السيريال «<bdi>'+esc(C)+'</bdi>» مش متسجل في المخزون</b><p class="hint">اختار الصنف بتاعه علشان يتسجل في مخزون الفرع ويدخل الفاتورة على طول. (الأحسن الأجهزة تتسجل من فاتورة شراء علشان تكلفتها والمورد.)</p><div class="f"><div style="flex:2 1 220px"><label>الصنف</label><input id="pnq" placeholder="اكتب اسم الصنف"><div id="pnl"></div></div><div><label>تكلفة الجهاز (اختياري)</label><input type="number" id="pnc" min="0"></div></div><div class="pay"><button class="btn sm" id="pnx">إلغاء</button></div></div>';
+ var sel=null;
+ var draw=function(){var w=cuNorm($('#pnq').value).toLowerCase().split(' ').filter(Boolean),L=(G.items||[]).filter(function(i){if(i.track!='unit')return false;var nm=cuNorm([i.name,i.brand,i.category].filter(Boolean).join(' ')).toLowerCase();return w.every(function(x){return nm.indexOf(x)>=0})}).slice(0,10);
+  $('#pnl').innerHTML=w.length?L.map(function(i){return '<button class="btn sm" style="display:block;width:100%;text-align:right;margin:3px 0" data-pni="'+i.id+'">'+esc(i.name)+(i.sell_price!=null?' <span class="hint">'+n(i.sell_price)+' ج</span>':'')+'</button>'}).join('')||'<p class="hint">مفيش صنف بالاسم ده. ضيفه من «المنتجات» أو المخزون ← الأصناف.</p>':''};
+ $('#pnq').oninput=draw;$('#pnq').focus();$('#pnx').onclick=function(){bx.innerHTML=''};
+ bx.querySelector('#pnl').onclick=async function(e){var b=e.target.closest('[data-pni]');if(!b)return;var it=G.IM[b.getAttribute('data-pni')];if(!confirm('تسجّل الجهاز «'+C+'» على إنه «'+it.name+'» في مخزون الفرع وتبيعه؟'))return;b.disabled=true;
+  var cv=$('#pnc').value,x=await sb.rpc('stock_quick_add',{p_branch:G.br,p_item:it.id,p_serial:C,p_cost:cv===''?null:+cv});b.disabled=false;if(x.error)return msg(em(x.error),1);
+  var k=it.id+'|main';G.SQ[k]=(G.SQ[k]||0)+1;bx.innerHTML='';await posCode(C);posDraw()}}
