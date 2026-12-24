@@ -7,6 +7,8 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Pro
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
+  // فيديوهات الشرح: من النت على طول (من غير كاش) علشان التقديم والتأخير يشتغل
+  if (/\.mp4$/.test(u.pathname)) return;
   // ملفات ثابتة متغيرش (app.js?v=… ومكتبة Supabase والخطوط والصور): من الجهاز على طول من غير ما نستنى النت
   const fixed = (u.origin === location.origin && (/[?&]v=\d+/.test(u.search) || /\.(png|jpg|svg|webp|woff2?)$/.test(u.pathname))) || /cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[\d.]+\//.test(r.url) || /fonts\.(gstatic|googleapis)\.com/.test(u.host);
   if (fixed) { e.respondWith(caches.open(C).then(c => c.match(r).then(m => m || fetch(r).then(res => { if (res.ok || res.type === 'opaque') { c.put(r, res.clone()); if (/app\.js$/.test(u.pathname)) c.keys().then(ks => ks.forEach(k => { const ku = new URL(k.url); if (/app\.js$/.test(ku.pathname) && ku.search !== u.search) c.delete(k); })); } return res; })))); return; }
