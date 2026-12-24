@@ -4696,10 +4696,12 @@ var GUIDE={
  acc:{n:'حسابي والبصمة',w:'كل الموظفين',s:['غيّر كلمة السر.','فعّل الدخول بالبصمة أو الوش على موبايلك.','فعّل التحقق بخطوتين لو انت مدير.','بعد نص ساعة من غير استخدام البرنامج بيتقفل، وبيتفتح بالبصمة لو مفعّلها.'],t:[]}
 };
 var HELPV={};
+var HELP_VID=["acc", "adm", "ai", "camp", "cash", "coll", "con", "cust", "dash", "fbm", "fin", "hr", "integ", "inv", "kb", "leads", "legal", "port", "pos", "rev", "start", "stk", "task", "tgt"];
 function helpKeys(){return ['start'].concat((S.nav||[]).filter(function(k){return GUIDE[k]})).concat(['acc'])}
 function helpSec(k,edit){var g=GUIDE[k];if(!g)return '';var vu=HELPV[k];
  return '<div class="hsec" data-hk="'+k+'"><h2 style="margin:0 0 4px">'+esc(g.n)+'</h2><div class="hint">👥 '+esc(g.w)+'</div>'+
-  (vu?'<div class="pay"><a class="btn am sm" href="'+esc(vu)+'" target="_blank" rel="noopener">🎬 شوف الفيديو</a></div>':'')+
+  (!edit&&HELP_VID.indexOf(k)>=0?'<video controls playsinline preload="none" poster="help/'+k+'.jpg" src="help/'+k+'.mp4" style="width:100%;max-width:360px;display:block;margin:8px auto;border-radius:14px;background:#000"></video>':'')+(edit&&HELP_VID.indexOf(k)>=0?'<video controls playsinline preload="none" poster="help/'+k+'.jpg" src="help/'+k+'.mp4" style="width:100%;max-width:360px;display:block;margin:8px auto;border-radius:14px;background:#000"></video>':'')+
+  (vu?'<div class="pay"><a class="btn am sm" href="'+esc(vu)+'" target="_blank" rel="noopener">🎬 فيديو إضافي</a></div>':'')+
   '<ol style="padding-inline-start:22px;line-height:1.9">'+g.s.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol>'+
   (g.t&&g.t.length?'<div class="alert">💡 '+g.t.map(esc).join('<br>💡 ')+'</div>':'')+
   (edit?'<div class="f" style="margin-top:6px"><div style="grid-column:1/-1"><label for="hv_'+k+'">🎬 رابط فيديو الشرح (يوتيوب / درايف) — بيظهر لكل الشركات</label><input id="hv_'+k+'" dir="ltr" value="'+esc(vu||'')+'" placeholder="https://"></div></div><div class="pay"><button class="btn sm" data-hvs="'+k+'">💾 احفظ الرابط</button></div>':'')+'</div>'}
