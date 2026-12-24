@@ -3350,7 +3350,7 @@ function jrPage(d,branch){var dt=new Date(d.day+'T12:00:00'),B='#1a3d9c',RD='#c0
  if(cashColl>0.009)row(head('التحصيل')+((+d.fines||0)>0?' <small>(شامل غرامات '+num(d.fines)+')</small>':''),cashColl,null,null,{b:1});
  if((+d.coll_noncash||0)>0.009)row('<small>تحصيل بتحويل / غير كاش (مش داخل الخزنة): '+num(d.coll_noncash)+'</small>',null,null,null,{c:'#666'});
  var SL=d.sales||[];if(SL.length){row(head('المبيعات'),null,null,null,{b:1});
-  SL.forEach(function(x){var t=x.cash?'بيع كاش — '+esc(x.product||''):'كود '+esc(x.code||'—')+(x.name?' — '+esc(x.name):'')+' — '+esc(x.product||'')+(x.months&&x.inst?' <span dir="ltr">('+x.months+'×'+num(x.inst)+')</span>':'');row(t,x.down,null,null)})}
+  SL.forEach(function(x){var t=x.cash?'بيع كاش — '+esc(x.product||''):'كود '+esc(x.code||'—')+' — '+esc(x.product||'');row(t,x.down,null,null);if(!x.cash&&x.months&&x.inst)row('<span style="color:#555;padding-inline-start:18px">(القسط '+num(x.inst)+' × '+x.months+' شهر)</span>',null,null,null)})}
  if(dsL.length){row(head('خصم تجاري'),null,null,null,{b:1});dsL.forEach(function(x){row(esc(x.desc||'خصم تجاري'),x.amount,null,null)})}
  if((+d.other_in||0)>0.009)row(head('إيرادات أخرى'),d.other_in,null,null,{b:1});
  var EX=(d.exp_goods||[]).concat(d.exp_other||[]);if(EX.length){row(head('مصاريف'),null,null,null,{b:1,c:RD});EX.forEach(function(x){row(esc(x.desc||x.cat||''),null,x.amount,null,{c:RD})})}
