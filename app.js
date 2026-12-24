@@ -3598,7 +3598,7 @@ async function backup(json,btn){logExport(json?'نسخة احتياطية JSON':
  st.textContent='تم تنزيل النسخة ('+ok+' جدول). احفظها في مكان آمن.'}catch(e){st.textContent='';msg(em(e),1)}btn.disabled=false}
 function bdl(name,text,type){var b=new Blob([text],{type:type}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove()}
 /* ---------- تطبيق على الموبايل ---------- */
-(function(){try{if('serviceWorker' in navigator&&location.protocol=='https:')window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+(function(){try{if('serviceWorker' in navigator&&location.protocol=='https:'){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.t!='push'||!e.ports||!e.ports[0])return;var ok=!!(S.me&&document.visibilityState=='visible'&&document.hasFocus());e.ports[0].postMessage({shown:ok});if(ok&&d.n&&d.n.id){try{ntNew({id:d.n.id,title:d.n.title,body:d.n.body,view:d.n.view})}catch(x){}}})}
  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();S.inst=e;var b=$('#inst');if(b)b.hidden=false})}catch(e){}})();
 function instApp(){if(S.inst){S.inst.prompt();S.inst.userChoice.then(function(){S.inst=null;var b=$('#inst');if(b)b.hidden=true})}}
 

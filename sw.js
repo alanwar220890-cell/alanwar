@@ -1,6 +1,6 @@
 // الأنوار — Service Worker: بيخلي البرنامج يتثبت كتطبيق ويفتح أسرع.
 // البيانات نفسها (Supabase) مش بتتخزن، بتيجي دايمًا من السيرفر.
-const C = 'alanwar-v8';
+const C = 'alanwar-v9';
 const CORE = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'mark.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
@@ -31,10 +31,11 @@ self.addEventListener('notificationclick', e => {
 // إشعار Push من السيرفر: بيظهر حتى لو البرنامج مقفول
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: e.data ? e.data.text() : 'الأنوار' }; }
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => {
-    const vis = L.some(c => c.visibilityState === 'visible');
-    // لو البرنامج مفتوح قدام الموظف، البرنامج نفسه بيعرض الإشعار بالصوت
-    if (vis) return;
+  // الموبايل ساعات بيقول إن البرنامج "ظاهر" وهو متجمّد في الخلفية، فكان الإشعار بيتلغي.
+  // دلوقتي بنسأل الصفحة نفسها: لو ردّت خلال ثانية يبقى هي قدام الموظف وهي اللي تعرضه، غير كده يظهر إشعار الموبايل.
+  const ask = c => new Promise(ok => { try { const ch = new MessageChannel(); const t = setTimeout(() => ok(false), 1000); ch.port1.onmessage = m => { clearTimeout(t); ok(!!(m.data && m.data.shown)); }; c.postMessage({ t: 'push', n: d }, [ch.port2]); } catch (_) { ok(false); } });
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => Promise.all(L.filter(c => c.visibilityState === 'visible').map(ask))).then(R => {
+    if (R.some(Boolean)) return;
     if (navigator.setAppBadge && d.unread) navigator.setAppBadge(d.unread).catch(() => {});
     return self.registration.showNotification(d.title || 'الأنوار', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'n' + (d.id || Date.now()), data: { view: d.view || '' }, vibrate: [200, 100, 200], renotify: true, requireInteraction: false, dir: 'rtl', lang: 'ar' });
   }));
