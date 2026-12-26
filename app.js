@@ -3043,7 +3043,7 @@ async function liveStart(opt,ui){
  var x=await sb.functions.invoke('ai-train',{body:{action:'live_token',mode:opt.mode,role:opt.role,topic:opt.topic,voice:opt.voice}}),er=await fnErr(x),d=x.data||{};
  if(er||d.error||!d.token){stream.getTracks().forEach(function(t){t.stop()});try{ctx.close()}catch(z){}throw new Error(er||d.error||'معرفتش أبدأ المكالمة')}
  var L={stream:stream,inCtx:inCtx,outCtx:outCtx,ctx:ctx,tr:[],cur:{user:'',assistant:''},closed:false,playAt:0,srcs:[],started:Date.now(),lvl:0,heard:0,spoke:0};LV=L;
- var ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(d.token));L.ws=ws;
+ var ws;try{ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(d.token))}catch(e){try{stream.getTracks().forEach(function(t){t.stop()})}catch(_){}throw new Error('المكالمة ما اتفتحتش. اقفل البرنامج وافتحه تاني ودوس 🔄 عشان آخر تحديث يوصلك، وجرّب تاني')}L.ws=ws;
  function flush(r){if(L.cur[r].trim()){L.tr.push({role:r,content:L.cur[r].trim()});ui.line(r,L.cur[r].trim(),true)}L.cur[r]=''}
  L.flush=function(){flush('user');flush('assistant')};
  function stopPlay(){L.srcs.forEach(function(s){try{s.stop()}catch(e){}});L.srcs=[];L.playAt=0}L.stopPlay=stopPlay;
