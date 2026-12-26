@@ -762,8 +762,8 @@ function calcRun(cfg,cat,price,down,months){var fee=+cfg.fee_pct||0,rd=+cfg.roun
 async function vCalc(){var v=$('#v'),C=S.calc=S.calc||{cat:'new',price:'',down:'',months:12};
  var cfg=((await sb.from('app_settings').select('value').eq('key','calc_cfg').maybeSingle()).data||{}).value||null;cfg=Object.assign({},CALC_DEF,cfg||{});if(!(cfg.cats||[]).length)cfg.cats=CALC_DEF.cats;S.calcCfg=cfg;
  var adm=S.me.role=='system_admin';
- v.innerHTML='<div class="card"><h2>🧮 حاسبة التقسيط</h2><p class="hint">اختار الفئة واكتب السعر والمقدم والمدة، والقسط بيطلع على طول. السعر بيتزود عليه '+cfg.fee_pct+'%، والفايدة شهرية على الباقي بعد المقدم، والقسط بيتقفل لأقرب '+cfg.round+' جنيه لفوق.</p>'+
-  '<div class="seg" style="margin:8px 0">'+cfg.cats.map(function(c){return '<button class="btn'+(C.cat==c.k?' am':'')+'" data-clc="'+c.k+'">'+esc(c.n)+' <span class="hint" style="color:inherit;opacity:.8">'+c.rate+'%</span></button>'}).join('')+'</div>'+
+ v.innerHTML='<div class="card"><h2>🧮 حاسبة التقسيط</h2><p class="hint">اختار الفئة واكتب السعر والمقدم والمدة، والقسط بيطلع على طول.</p>'+
+  '<div class="seg" style="margin:8px 0">'+cfg.cats.map(function(c){return '<button class="btn'+(C.cat==c.k?' am':'')+'" data-clc="'+c.k+'">'+esc(c.n)+'</button>'}).join('')+'</div>'+
   '<div class="f"><div><label for="clp">السعر</label><input id="clp" type="number" inputmode="decimal" min="0" value="'+esc(C.price)+'" placeholder="مثلًا 86500"></div><div><label for="cld">المقدم</label><input id="cld" type="number" inputmode="decimal" min="0" value="'+esc(C.down)+'" placeholder="0"></div><div><label for="clm">المدة (شهور)</label><input id="clm" type="number" inputmode="numeric" min="1" max="60" value="'+esc(C.months)+'"></div></div></div>'+
   '<div id="clout"></div>'+
   (adm?'<details class="card"><summary><b>⚙️ نسب الحاسبة</b> <span class="hint">(للمدير العام)</span></summary><div class="f">'+cfg.cats.map(function(c,i){return '<div><label>'+esc(c.n)+' — فايدة شهرية %</label><input type="number" step="0.01" data-clr="'+i+'" value="'+c.rate+'"></div>'}).join('')+
@@ -773,7 +773,7 @@ async function vCalc(){var v=$('#v'),C=S.calc=S.calc||{cat:'new',price:'',down:'
   if(down>=price*(1+(+cfg.fee_pct||0)/100)){o.innerHTML='<div class="card"><div class="alert bad">المقدم أكبر من السعر.</div></div>';return}
   var r=calcRun(cfg,cat,price,down,m);
   var h='<div class="card"><h3>'+esc(cat.n)+' — '+m+' شهر</h3><div class="k"><div><b>'+n(r.inst)+' ج</b><span>القسط الشهري</span></div><div><b>'+n(r.total)+' ج</b><span>إجمالي الأقساط</span></div><div><b>'+n(r.paid)+' ج</b><span>إجمالي اللي العميل هيدفعه</span></div></div>'+
-   '<div class="wrap"><table><tr><td>السعر بعد '+cfg.fee_pct+'%</td><td><b>'+n(r.p2)+'</b></td></tr><tr><td>المقدم</td><td>'+n(down)+'</td></tr><tr><td>الباقي (المبلغ المقسّط)</td><td>'+n(r.fin)+'</td></tr><tr><td>الفايدة</td><td>'+cat.rate+'% × '+m+' شهر = '+r.trate+'% • '+n(r.interest)+' ج</td></tr></table></div>'+
+   '<div class="wrap"><table><tr><td>السعر</td><td><b>'+n(r.p2)+'</b></td></tr><tr><td>المقدم</td><td>'+n(down)+'</td></tr><tr><td>الباقي (المبلغ المقسّط)</td><td>'+n(r.fin)+'</td></tr><tr><td>الفايدة</td><td>'+n(r.interest)+' ج</td></tr></table></div>'+
    '<div class="pay"><button class="btn" id="clcp">📋 انسخ للعميل</button><button class="btn" id="clwa">💬 ابعت واتساب</button></div></div>';
   var MS=[3,6,9,12,15,18,24,30,36].filter(function(x){return x!=m});MS.push(m);MS.sort(function(a,b){return a-b});
   h+='<div class="card"><h3>مقارنة المدد والفئات</h3><p class="hint">بنفس السعر والمقدم: القسط، وتحته إجمالي الأقساط. دوس على أي خانة تختارها.</p><div class="wrap"><table><tr><th>المدة</th>'+cfg.cats.map(function(c){return '<th>'+esc(({new:'جدد',vip:'مميزين',half:'خصم 50%'})[c.k]||c.n)+'</th>'}).join('')+'</tr>'+
