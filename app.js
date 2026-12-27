@@ -781,7 +781,7 @@ async function vCalc(){var v=$('#v'),C=S.calc=S.calc||{cat:'new',price:'',down:'
   var MS=[3,6,9,12,15,18,24,30,36].filter(function(x){return x!=m});MS.push(m);MS.sort(function(a,b){return a-b});
   h+='<div class="card"><h3>مقارنة المدد والفئات</h3><p class="hint">بنفس السعر والمقدم: القسط، وتحته إجمالي الأقساط. دوس على أي خانة تختارها.</p><div class="wrap"><table><tr><th>المدة</th>'+cfg.cats.map(function(c){return '<th>'+esc(({new:'جدد',vip:'مميزين',half:'خصم 50%'})[c.k]||c.n)+'</th>'}).join('')+'</tr>'+
    MS.map(function(mm){return '<tr'+(mm==m?' style="background:rgba(200,30,30,.08);font-weight:700"':'')+'><td>'+mm+' شهر</td>'+cfg.cats.map(function(c){var x=calcRun(cfg,c,price,down,mm);return '<td style="cursor:pointer'+(mm==m&&c.k==cat.k?';outline:2px solid var(--am)':'')+'" data-clpick="'+c.k+'|'+mm+'">'+n(x.inst)+'<div class="hint" style="font-size:11px">'+n(x.total)+'</div></td>'}).join('')+'</tr>'}).join('')+'</table></div></div>';
-  o.innerHTML=h;C.txt='عرض تقسيط — '+cat.n+'\nالسعر: '+n(price)+' ج\nالمقدم: '+n(down)+' ج\nالمدة: '+m+' شهر\nالقسط الشهري: '+n(r.inst)+' ج\nإجمالي الأقساط: '+n(r.total)+' ج'}
+  o.innerHTML=h;C.txt='السعر: '+n(r.p2)+' ج\nالمقدم: '+n(down)+' ج\nالمدة: '+m+' شهر\nالقسط الشهري: '+n(r.inst)+' ج\nإجمالي الأقساط: '+n(r.total)+' ج'}
  draw();
  v.oninput=function(e){var t=e.target;if(t.id=='clp')C.price=t.value;else if(t.id=='cld')C.down=t.value;else if(t.id=='clm')C.months=t.value;else return;draw()};
  v.onclick=async function(e){var t=e.target.closest('button,[data-clpick]');if(!t)return;var a;
