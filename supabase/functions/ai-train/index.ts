@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
     if (me.role !== 'system_admin' && !P.includes('ai.train')) return out(403, { error: 'التدريب مش مفعّل ليك. كلم المدير العام.' });
     const b = await req.json().catch(() => ({}));
     const role = ROLE[b.role] ? b.role : 'sales';
-    const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token'].includes(b.action) ? b.action : 'lesson';
+    const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token', 'live_prep'].includes(b.action) ? b.action : 'lesson';
     const { data: pbRow } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'train_playbook').maybeSingle();
     const pb = (pbRow?.value || {})[role] || {};
     if (!String(pb.method || '').trim()) return out(200, { error: 'لسه منهج وظيفة «' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج الوظيفة».' });
@@ -107,23 +107,6 @@ ${pb.stats ? 'مستوى الأداء المستهدف (للاسترشاد): ' +
 اتكلم بالعامية المصرية، بأسلوب عملي ومشجع، ومن غير ما تخترع سياسات أو أرقام مش موجودة في المنهج.
 ممنوع تذكر اسم أي موظف في الشركة غير الموظف اللي بتدربه، وممنوع تقول إن المنهج ده طريقة موظف معين أو تقارنه بزميل. اتكلم دايمًا عن «منهج الشركة» أو «الطريقة الصح».`;
 
-    // ===== مكالمة صوتية حية =====
-    if (action === 'live_token') {
-      if (!gkey) return out(200, { error: 'المكالمة الصوتية الحية محتاجة مفتاح Gemini في Supabase' });
-      const mode = b.mode === 'exam' ? 'exam' : 'roleplay';
-      const L = await liveModels(gkey);
-      const model = (c.live_model && L.includes(c.live_model)) ? c.live_model : L[0];
-      if (!model) return out(200, { error: 'حساب Gemini مفيهوش موديل للمكالمات الحية حاليًا' });
-      const voice = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'].includes(b.voice) ? b.voice : 'Puck';
-      const sys = mode === 'exam'
-        ? base + `\n\nدي مكالمة صوتية: انت ممتحن. هتسأل الموظف 5 أسئلة من المنهج${topic ? ' عن: ' + topic : ''}، سؤال واحد كل مرة، وتستنى إجابته. متقولش الإجابة الصح ومتعلقش على الإجابة أثناء الامتحان غير بكلمة قصيرة زي "تمام، السؤال اللي بعده". اتكلم بالمصري، بجمل قصيرة وواضحة. ابدأ بترحيب قصير والسؤال الأول. بعد إجابة السؤال الخامس قول: "كده خلص الامتحان، اضغط إنهاء علشان تاخد تقييمك".`
-        : base + `\n\nدي مكالمة صوتية محاكاة: ${SCEN[role]}${topic ? '\nالموقف يركز على: ' + topic : ''}\nانت بتمثل الطرف التاني بس (مش المدرب). اتكلم بالمصري بشكل طبيعي وبجمل قصيرة زي المكالمة الحقيقية، ومتديش نصايح خلال المحاكاة. ابدأ انت الكلام أول ما المكالمة تبدأ.`;
-      const t = await liveToken(gkey, model, sys, voice);
-      if (!t.ok) return out(200, { error: 'معرفتش أبدأ المكالمة الحية: ' + String(t.j?.error?.message || t.status) });
-      admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: 'gemini:' + model + ':live', prompt_tokens: 0, completion_tokens: 0 }).then(() => {}, () => {});
-      return out(200, { token: t.j.name, model, locked: t.locked, setup: t.setup });
-    }
-
     const prov = c.provider === 'openai' && okey ? 'openai' : c.provider === 'gemini' && gkey ? 'gemini' : (gkey ? 'gemini' : 'openai');
     const key = prov === 'openai' ? okey! : gkey!, ep = prov === 'openai' ? 'https://api.openai.com/v1/chat/completions' : `${GB}/openai/chat/completions`;
     const model = (prov === 'openai' ? c.model : c.gemini_model) || (prov === 'openai' ? 'gpt-5.4-mini' : 'gemini-3.8-flash');
@@ -131,9 +114,9 @@ ${pb.stats ? 'مستوى الأداء المستهدف (للاسترشاد): ' +
     const models: string[] = prov === 'gemini' ? [...new Set([model, ...(await flashModels(gkey!))])] : [model];
     let mi = 0;
     const busy = (st: number, m: string) => st === 429 || st === 500 || st === 503 || st === 404 || /demand|overload|unavailable|not found|not supported|no longer|exhausted|quota/i.test(m);
-    const llm = async (msgs: any[], maxT: number, json = false) => {
+    const llm = async (msgs: any[], maxT: number, json = false, fast = false) => {
       const body: any = { model: models[mi], messages: msgs };
-      if (prov === 'openai') body.max_completion_tokens = maxT; else { body.max_tokens = maxT; body.reasoning_effort = 'low'; }
+      if (prov === 'openai') body.max_completion_tokens = maxT; else { body.max_tokens = maxT; body.reasoning_effort = fast ? 'none' : 'low'; }
       if (json) body.response_format = { type: 'json_object' };
       let txt = '', last = '';
       for (let i = 0; i < models.length + 3 && !txt; i++) {
@@ -144,12 +127,42 @@ ${pb.stats ? 'مستوى الأداء المستهدف (للاسترشاد): ' +
           if (prov === 'gemini' && busy(r.status, last) && mi < models.length - 1) { mi++; continue; }
           if (/demand|overload|unavailable|503/i.test(last) && i < 2) { await new Promise((z) => setTimeout(z, 1500 * (i + 1))); continue; } if (json && /response_format|json/i.test(last)) { delete body.response_format; json = false; continue; } break; }
         txt = j.choices?.[0]?.message?.content || '';
+        if (!txt && fast && prov === 'gemini' && body.reasoning_effort === 'none') { body.reasoning_effort = 'low'; }
         if (!txt && j.choices?.[0]?.finish_reason === 'length') { if (prov === 'openai') body.max_completion_tokens *= 2; else body.max_tokens *= 2; last = 'الرد اتقطع'; }
-        await admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + models[mi] + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
+        admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: prov + ':' + models[mi] + ':train', prompt_tokens: j.usage?.prompt_tokens || 0, completion_tokens: j.usage?.completion_tokens || 0 }).then(() => {}, () => {});
       }
       if (!txt) throw new Error(/quota|exhausted|per day/i.test(last) ? 'الحد اليومي المجاني لكل موديلات جوجل المتاحة خلص النهارده. جرّب بكرة، أو فعّل الدفع في حساب Google AI Studio عشان يشتغل من غير حد.' : /demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
       return txt;
     };
+    // ===== مكالمة صوتية حية =====
+    if (action === 'live_token' || action === 'live_prep') {
+      if (!gkey) return out(200, { error: 'المكالمة الصوتية الحية محتاجة مفتاح Gemini في Supabase' });
+      const mode = b.mode === 'exam' ? 'exam' : 'roleplay';
+      const L = await liveModels(gkey);
+      const model = (c.live_model && L.includes(c.live_model)) ? c.live_model : L[0];
+      if (!model) return out(200, { error: 'حساب Gemini مفيهوش موديل للمكالمات الحية حاليًا' });
+      // التجهيز: موقف محدد قبل المكالمة (الموظف يقراه الأول، والطرف التاني بيمثّله بالظبط)
+      let brief: any = b.brief && typeof b.brief === 'object' ? b.brief : null;
+      if (action === 'live_prep' && mode !== 'exam') {
+        try {
+          const t0 = await llm([{ role: 'system', content: base }, { role: 'user', content: `جهّز موقف محاكاة واحد واقعي لمكالمة تدريب: ${SCEN[role]}${topic ? '\nالموقف يركز على: ' + topic : ''}
+اختار موقف مختلف كل مرة (رقم عشوائي: ${Math.floor(Math.random() * 1000)}). رجّع JSON بس بالشكل ده، وكل حاجة بالعامية المصرية وقصيرة:
+{"title":"عنوان الموقف في 4 كلمات","persona":"مين اللي هتكلمه في سطر (اسم وهمي وصفته)","situation":"الموقف في سطرين","hidden":"اللي الطرف التاني مخبيه أو اعتراضه الحقيقي (للممثل بس)","goals":["هدف 1","هدف 2","هدف 3"],"criteria":["معيار تقييم 1","معيار 2","معيار 3","معيار 4"],"tip":"نصيحة قبل ما تبدأ في سطر"}` }], 900, true, true);
+          const J = jsonOf(t0);
+          if (J?.situation) brief = { title: String(J.title || '').slice(0, 80), persona: String(J.persona || '').slice(0, 200), situation: String(J.situation || '').slice(0, 500), hidden: String(J.hidden || '').slice(0, 400), goals: (J.goals || []).slice(0, 4).map((x: any) => String(x).slice(0, 160)), criteria: (J.criteria || []).slice(0, 5).map((x: any) => String(x).slice(0, 120)), tip: String(J.tip || '').slice(0, 200) };
+        } catch (_) { brief = null; }
+      }
+      if (mode === 'exam' && !brief) brief = { title: 'امتحان شفوي', persona: 'ممتحن من الإدارة', situation: `هتتسأل 5 أسئلة عملية من منهج الشركة${topic ? ' عن: ' + topic : ''}، سؤال ورا التاني. جاوب بصوتك وخد وقتك.`, goals: ['جاوب من المنهج بالظبط', 'استخدم الجمل الجاهزة اللي اتعلمتها', 'خلّي إجابتك واضحة ومختصرة'], criteria: ['صحة الإجابة', 'الالتزام بالمنهج', 'الوضوح', 'الثقة'], tip: 'لو مش متأكد، قول اللي تعرفه بثقة ومتسكتش.' };
+      const voice = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'].includes(b.voice) ? b.voice : 'Puck';
+      const sys = mode === 'exam'
+        ? base + `\n\nدي مكالمة صوتية: انت ممتحن. هتسأل الموظف 5 أسئلة من المنهج${topic ? ' عن: ' + topic : ''}، سؤال واحد كل مرة، وتستنى إجابته. متقولش الإجابة الصح ومتعلقش على الإجابة أثناء الامتحان غير بكلمة قصيرة زي "تمام، السؤال اللي بعده". اتكلم بالمصري، بجمل قصيرة وواضحة. ابدأ بترحيب قصير والسؤال الأول. بعد إجابة السؤال الخامس قول: "كده خلص الامتحان، اضغط إنهاء علشان تاخد تقييمك".`
+        : base + `\n\nدي مكالمة صوتية محاكاة: ${SCEN[role]}${topic ? '\nالموقف يركز على: ' + topic : ''}${brief ? `\nمثّل الموقف ده بالظبط:\nانت: ${brief.persona}\nالموقف: ${brief.situation}\nاللي في دماغك ومتقولوش على طول: ${brief.hidden || ''}` : ''}\nانت بتمثل الطرف التاني بس (مش المدرب). اتكلم بالمصري بشكل طبيعي وبجمل قصيرة زي المكالمة الحقيقية، ومتديش نصايح خلال المحاكاة. ابدأ انت الكلام أول ما المكالمة تبدأ.`;
+      const t = await liveToken(gkey, model, sys, voice);
+      if (!t.ok) return out(200, { error: 'معرفتش أبدأ المكالمة الحية: ' + String(t.j?.error?.message || t.status) });
+      admin.from('ai_usage').insert({ tenant_id: me.tenant_id, user_id: me.id, model: 'gemini:' + model + ':live', prompt_tokens: 0, completion_tokens: 0 }).then(() => {}, () => {});
+      return out(200, { token: t.j.name, model, locked: t.locked, setup: t.setup, brief, at: Date.now() });
+    }
+
     const hist = (Array.isArray(b.messages) ? b.messages : []).slice(-40).map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
 
     // ===== الامتحان =====
@@ -179,6 +192,27 @@ ${Q.map((q: any, i: number) => `سؤال ${i + 1}: ${q.q}\nالنموذجية: $
       const details = { questions: Q, answers: A, items, strengths: String(J.strengths || ''), improve: String(J.improve || ''), tip: String(J.tip || '') };
       await admin.from('train_results').update({ score, details, finished_at: new Date().toISOString() }).eq('id', row.id);
       return out(200, { score, ...details });
+    }
+
+    // ===== تقييم المكالمة الحية: نتيجة منظمة وسريعة =====
+    if (action === 'evaluate' && b.fmt === 'card') {
+      const exam = b.mode === 'exam', bf = b.brief && typeof b.brief === 'object' ? b.brief : null;
+      const crit: string[] = (bf?.criteria || []).slice(0, 5).map((x: any) => String(x).slice(0, 120));
+      if (!crit.length) crit.push(...(exam ? ['صحة الإجابة', 'الالتزام بالمنهج', 'الوضوح', 'الثقة'] : ['الترحيب وفتح المكالمة', 'فهم العميل والرد على اعتراضه', 'الالتزام بمنهج الشركة', 'قفل المكالمة باتفاق واضح']));
+      const t = await llm([{ role: 'system', content: base }, { role: 'user', content: `${exam ? 'ده امتحان شفوي بين الممتحن (assistant) والموظف (user)' : 'دي مكالمة تدريب (محاكاة) بين الموظف (user) والطرف التاني (assistant)'}${bf && !exam ? `\nالموقف: ${bf.situation}\nأهداف الموظف: ${(bf.goals || []).join('، ')}` : ''}:
+${hist.map((m: any) => (m.role === 'user' ? 'الموظف: ' : (exam ? 'الممتحن: ' : 'الطرف التاني: ')) + m.content).join('\n')}
+
+قيّم أداء الموظف مقارنة بمنهج الشركة، باختصار وبالعامية. رجّع JSON بس:
+{"score":رقم من 0 لـ 10,"criteria":[${crit.map((x) => `{"name":${JSON.stringify(x)},"score":0}`).join(',')}],"good":["حاجة عملها صح","..."],"improve":[{"issue":"اللي محتاج يتحسن","better":"الجملة الأحسن اللي كان يقولها"}],"tip":"نصيحة واحدة للمرة الجاية","summary":"جملة واحدة تلخص الأداء"}
+كل معيار درجته من 10. خلي good واللي improve من 1 لـ 3 عناصر بس.` }], 1800, true, true);
+      const J = jsonOf(t); if (!J) return out(200, { error: 'معرفتش أقيّم المكالمة، دوس «إعادة التقييم»' });
+      const n10 = (v: any) => Math.max(0, Math.min(10, Math.round((+v || 0) * 10) / 10));
+      const card = { score: Math.round(n10(J.score) * 10), criteria: (J.criteria || []).slice(0, 5).map((x: any, i: number) => ({ name: String(x?.name || crit[i] || '').slice(0, 120), score: n10(x?.score) })), good: (J.good || []).slice(0, 3).map((x: any) => String(x).slice(0, 300)), improve: (J.improve || []).slice(0, 3).map((x: any) => ({ issue: String(x?.issue || x || '').slice(0, 300), better: String(x?.better || '').slice(0, 300) })), tip: String(J.tip || '').slice(0, 300), summary: String(J.summary || '').slice(0, 300) };
+      const md = `## الدرجة: ${card.score / 10} من 10\n${card.summary}\n## اللي عمله صح\n${card.good.map((x: string) => '- ' + x).join('\n')}\n## اللي محتاج يتحسن\n${card.improve.map((x: any) => '- ' + x.issue + (x.better ? ' — الأحسن: ' + x.better : '')).join('\n')}\n## نصيحة\n${card.tip}`;
+      if (hist.filter((h: any) => h.role === 'user').length) {
+        await admin.from('train_results').insert({ tenant_id: me.tenant_id, user_id: me.id, branch_id: me.branch_id, role, kind: 'live', mode: exam ? 'exam' : 'roleplay', topic: topic || bf?.title || null, score: card.score, details: { feedback: md, card, brief: bf, transcript: hist }, finished_at: new Date().toISOString() });
+      }
+      return out(200, { reply: md, score: card.score, card });
     }
 
     // ===== درس / محاكاة / تقييم / سؤال =====
