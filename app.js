@@ -3042,8 +3042,8 @@ async function liveStart(opt,ui){
  var ctx=new AC(),inCtx=ctx,outCtx=ctx;try{await ctx.resume()}catch(e){}
  try{var b0=ctx.createBuffer(1,1,22050),s0=ctx.createBufferSource();s0.buffer=b0;s0.connect(ctx.destination);s0.start(0)}catch(e){}
  ctx.onstatechange=function(){if(LV&&!LV.closed&&ctx.state!=='running'&&ctx.state!=='closed'){try{ctx.resume()}catch(e){}}};
- ui.status('⏳ بيجهز المكالمة…');
- var x=await sb.functions.invoke('ai-train',{body:{action:'live_token',mode:opt.mode,role:opt.role,topic:opt.topic,voice:opt.voice}}),er=await fnErr(x),d=x.data||{};
+ ui.status('⏳ بيتصل…');
+ var x=opt.pre?{data:opt.pre}:await sb.functions.invoke('ai-train',{body:{action:'live_token',mode:opt.mode,role:opt.role,topic:opt.topic,voice:opt.voice,brief:opt.brief||null}}),er=opt.pre?null:await fnErr(x),d=x.data||{};
  if(er||d.error||!d.token){stream.getTracks().forEach(function(t){t.stop()});try{ctx.close()}catch(z){}throw new Error(er||d.error||'معرفتش أبدأ المكالمة')}
  var L={stream:stream,inCtx:inCtx,outCtx:outCtx,ctx:ctx,tr:[],cur:{user:'',assistant:''},closed:false,playAt:0,srcs:[],started:Date.now(),lvl:0,heard:0,spoke:0};LV=L;
  var ws;try{ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(d.token))}catch(e){try{stream.getTracks().forEach(function(t){t.stop()})}catch(_){}throw new Error('المكالمة ما اتفتحتش. اقفل البرنامج وافتحه تاني ودوس 🔄 عشان آخر تحديث يوصلك، وجرّب تاني')}L.ws=ws;
@@ -3086,9 +3086,7 @@ function liveStop(){var L=LV;if(!L)return [];L.closed=true;try{L.flush()}catch(e
 var TRV={Puck:'صوت رجالي (Puck)',Charon:'صوت رجالي هادي (Charon)',Fenrir:'صوت رجالي حاد (Fenrir)',Kore:'صوت ستاتي (Kore)',Aoede:'صوت ستاتي ناعم (Aoede)'};
 function trScore(s){if(s==null)return '—';var c=s>=80?'var(--gn)':s>=60?'#d99a00':'var(--am)';return '<b style="color:'+c+'">'+Math.round(s)+'</b><span class="hint">/100</span>'}
 function trExtra(T,mgr){var ex=T.ex,lv=T.lv,h='';
- h+='<div class="card"><h3 style="margin-top:0">📞 مكالمة صوتية حية</h3><p class="hint">بتكلّم الذكاء الاصطناعي بصوتك ويرد عليك بصوت طبيعي، زي مكالمة بالظبط. تقدر تقاطعه. ولما تخلّص اضغط «إنهاء وتقييم» وهتاخد درجتك.</p>'+
-  (lv&&lv.on?'<div class="alert" id="lvst">'+esc(lv.st||'')+'</div><div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span class="hint">🎙️ صوتك:</span><div style="flex:1;height:8px;background:var(--ln);border-radius:4px;overflow:hidden"><div id="lvmeter" style="height:100%;width:0;background:var(--gn);transition:width .1s"></div></div><button class="btn sm" id="lvaud">🔊 شغّل الصوت</button></div><div class="hint" id="lvdbg" style="font-size:.8em"></div><div class="aim" id="lvtr"></div><div class="pay"><button class="btn am" id="lvend">⏹ إنهاء وتقييم</button><button class="btn sm" id="lvcx">إلغاء من غير تقييم</button></div>':
-  '<div class="f"><div><label for="lvm">النوع</label><select id="lvm"><option value="roleplay">محاكاة: '+(T.role=='branch_manager'?'موقف في الفرع':'عميل حقيقي')+'</option><option value="exam"'+(T.lvm=='exam'?' selected':'')+'>امتحان شفوي (5 أسئلة)</option></select></div><div><label for="lvv">صوت الذكاء الاصطناعي</label><select id="lvv">'+Object.keys(TRV).map(function(k){return '<option value="'+k+'"'+(T.lvv==k?' selected':'')+'>'+TRV[k]+'</option>'}).join('')+'</select></div></div><div class="pay"><button class="btn am" id="lvgo">📞 ابدأ المكالمة</button></div><p class="hint">محتاج سماعة أو مكان هادي. صوتك بيتبعت لجوجل علشان المكالمة تشتغل، فمتذكرش أسماء أو أرقام عملاء حقيقيين.</p>')+'</div>';
+ h+=trLiveCard(T);
  h+='<div class="card"><h3 style="margin-top:0">📝 امتحان بالأسئلة</h3>'+
   (ex&&ex.qs&&!ex.res?'<p class="hint">سؤال '+(ex.i+1)+' من '+ex.qs.length+'</p><div class="aib a" style="max-width:100%" id="exq">'+esc(ex.qs[ex.i].q)+'</div><div class="pay" style="justify-content:flex-start">'+(vcTtsCan()?'<button class="btn sm" data-saysel="#exq">🔊 اسمع السؤال</button>':'')+'</div><div style="display:flex;gap:8px"><textarea id="exa" rows="3" style="flex:1" placeholder="اكتب إجابتك أو اضغط 🎤 واتكلم">'+esc(ex.ans[ex.i]||'')+'</textarea>'+vcMicBtn('exmic')+'</div><div class="pay">'+(ex.i>0?'<button class="btn sm" id="exprev">السابق</button>':'')+(ex.i<ex.qs.length-1?'<button class="btn am" id="exnext">التالي</button>':'<button class="btn am" id="exfin">✅ إنهاء وتصحيح</button>')+'<button class="btn sm" id="excx">إلغاء</button></div>':
   ex&&ex.res?'<div style="font-size:1.6em;text-align:center">'+trScore(ex.res.score)+'</div>'+(ex.res.items||[]).map(function(it,i){return '<div class="adv '+(it.score>=7?'ok':it.score>=4?'mid':'high')+'"><b>سؤال '+(i+1)+': '+esc((ex.res.questions[i]||{}).q||'')+'</b><div class="hint">إجابتك: '+esc(ex.res.answers[i]||'(مجاوبتش)')+'</div><div>'+it.score+'/10 — '+esc(it.feedback)+'</div>'+(it.better?'<div class="hint">الأحسن: '+esc(it.better)+'</div>':'')+'</div>'}).join('')+
@@ -3106,12 +3104,43 @@ async function trRep(T,mgr){var b=$('#trrepb');if(!b||!T.rep)return;b.innerHTML=
 
 function lvDraw(T){var b=$('#lvtr');if(!b||!T.lv)return;b.innerHTML=(T.lv.lines||[]).map(function(l){return '<div class="aib '+(l.role=='user'?'u':'a')+'"><b>'+(l.role=='user'?'انت':(T.lvm=='exam'?'الممتحن':'الطرف التاني'))+':</b> '+esc(l.text)+'</div>'}).join('')||'<p class="hint">الكلام هيظهر هنا وانت بتتكلم.</p>';b.scrollTop=b.scrollHeight}
 async function trInvoke(body){var x=await sb.functions.invoke('ai-train',{body:body}),er=await fnErr(x),d=x.data||{};if(er||d.error){msg(er||d.error,1);return null}return d}
-async function trLiveEnd(T,evaluate){clearInterval(T.lvChk);var tr=liveStop(),mode=T.lvm;T.lv=null;
+async function trLiveEnd(T,evaluate){clearInterval(T.lvChk);clearInterval(T.lvTm);var tr=liveStop(),mode=T.lvm,bf=T.lv&&T.lv.brief;T.lv=null;
  if(!evaluate){if($('#aiv'))aiTrain();return}
  if(!tr.some(function(m){return m.role=='user'})){aiTrain();return msg('المكالمة خلصت من غير ما تتكلم، فمفيش تقييم',1)}
- aiTrain();var st=$('#trst');if(st)st.textContent='⏳ بيقيّم المكالمة…';
- var d=await trInvoke({action:'evaluate',mode:mode,source:'live',role:T.role,topic:($('#trt')||{}).value||'',messages:tr});if(st)st.textContent='';
- if(d){T.out=d.reply;T.chat=[];aiTrain();if(VC.auto)vcSay(d.reply);var o=$('#trout');if(o)o.scrollIntoView({behavior:'smooth',block:'start'})}}
+ T.lr={busy:1,mode:mode,brief:bf,tr:tr,t0:Date.now()};aiTrain();trEval(T)}
+// تقييم المكالمة: خطوات ظاهرة للموظف، ومهلة، وإعادة محاولة من غير ما المكالمة تضيع
+var LRST=['📥 بنحفظ المكالمة','🎧 بنراجع كلامك جملة جملة','📋 بنقارن بمنهج الشركة','🧮 بنحسب الدرجة','✍️ بنكتب الملاحظات'];
+async function trEval(T){var L0=T.lr;if(!L0)return;L0.busy=1;L0.err=null;L0.t0=Date.now();aiTrain();
+ clearInterval(T.lrTk);T.lrTk=setInterval(function(){var e=$('#lrst');if(!e||!T.lr||!T.lr.busy)return clearInterval(T.lrTk);var k=Math.min(LRST.length-1,Math.floor((Date.now()-T.lr.t0)/2200));e.innerHTML=LRST.map(function(x,i){return '<div class="lrs'+(i<k?' ok':i==k?' on':'')+'">'+(i<k?'✓ ':i==k?'<i class="lrsp"></i> ':'• ')+x+'</div>'}).join('')},400);
+ var d=null,to=new Promise(function(res){setTimeout(function(){res('timeout')},80000)});
+ try{d=await Promise.race([sb.functions.invoke('ai-train',{body:{action:'evaluate',fmt:'card',mode:L0.mode,source:'live',role:T.role,topic:($('#trt')||{}).value||'',brief:L0.brief||null,messages:L0.tr}}),to])}catch(e){d=null}
+ clearInterval(T.lrTk);if(T.lr!==L0)return;
+ if(d==='timeout'||!d){L0.busy=0;L0.err='التقييم اتأخر أكتر من اللازم. كلامك محفوظ، دوس «إعادة التقييم».';aiTrain();return}
+ var er=await fnErr(d),x=d.data||{};if(er||x.error||!x.card){L0.busy=0;L0.err=er||x.error||'معرفتش أقيّم المكالمة';aiTrain();return}
+ L0.busy=0;L0.card=x.card;aiTrain();var o=$('#lrres');if(o)o.scrollIntoView({behavior:'smooth',block:'start'});
+ if(VC.auto)vcSay('درجتك '+(x.card.score/10)+' من 10. '+(x.card.summary||'')+' '+(x.card.tip?'ركّز المرة الجاية على: '+x.card.tip:''))}
+// التجهيز قبل المكالمة: موقف محدد + الاتصال جاهز، والموظف يبدأ لما يكون مستعد
+async function trPrep(T,brief){T.lr=null;T.lv={prep:1,step:1,brief:brief||null};aiTrain();
+ var d=await trInvoke({action:brief?'live_token':'live_prep',mode:T.lvm,role:T.role,topic:($('#trt')||{}).value||'',voice:T.lvv,brief:brief||null});
+ if(!T.lv||!T.lv.prep)return;if(!d||!d.token){T.lv=null;aiTrain();return}
+ T.lv={prep:1,step:2,brief:d.brief||brief||null,tok:{token:d.token,setup:d.setup,model:d.model,at:Date.now()}};aiTrain()}
+function trLiveCard(T){var lv=T.lv,lr=T.lr,bf=lv&&lv.brief,ex=T.lvm=='exam',
+  BR=function(b,full){if(!b)return '';return '<div class="lrb">'+(b.title?'<div class="lrt">'+esc(b.title)+'</div>':'')+(b.persona?'<div><b>👤 '+(ex?'هيكلمك':'هتكلم')+':</b> '+esc(b.persona)+'</div>':'')+(full&&b.situation?'<div><b>📍 الموقف:</b> '+esc(b.situation)+'</div>':'')+((b.goals||[]).length?'<div><b>🎯 المطلوب منك:</b><ul>'+b.goals.map(function(g){return '<li>'+esc(g)+'</li>'}).join('')+'</ul></div>':'')+(full&&(b.criteria||[]).length?'<div><b>📊 هتتقيم على:</b> '+b.criteria.map(esc).join(' · ')+'</div>':'')+(full&&b.tip?'<div class="lrtip">💡 '+esc(b.tip)+'</div>':'')+'</div>'};
+ var css='<style>.lrb{background:var(--bg2,rgba(0,0,0,.03));border:1px solid var(--ln);border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.8}.lrb ul{margin:2px 0;padding-inline-start:20px}.lrt{font-weight:700;font-size:1.05em;margin-bottom:4px}.lrtip{margin-top:6px;color:var(--gn)}.lrs{padding:3px 0;opacity:.5}.lrs.on{opacity:1;font-weight:700}.lrs.ok{opacity:.85;color:var(--gn)}.lrsp{display:inline-block;width:12px;height:12px;border:2px solid var(--ln);border-top-color:var(--am);border-radius:50%;animation:lrsp .8s linear infinite;vertical-align:-2px}@keyframes lrsp{to{transform:rotate(360deg)}}.lrbar{height:4px;border-radius:4px;background:var(--ln);overflow:hidden;margin:8px 0}.lrbar i{display:block;height:100%;width:35%;background:var(--am);border-radius:4px;animation:lrrun 1.2s ease-in-out infinite}@keyframes lrrun{0%{transform:translateX(250%)}100%{transform:translateX(-150%)}}.lrsc{font-size:2.4em;text-align:center;line-height:1.2}.lrc{display:flex;align-items:center;gap:8px;margin:4px 0}.lrc span:first-child{flex:0 0 42%;font-size:.92em}.lrc .bx{flex:1;height:8px;background:var(--ln);border-radius:4px;overflow:hidden}.lrc .bx i{display:block;height:100%;border-radius:4px}.lrtm{font-variant-numeric:tabular-nums;font-weight:700}</style>';
+ var h='<div class="card" id="lrres"><h3 style="margin-top:0">📞 مكالمة صوتية حية</h3>'+css;
+ if(lr&&lr.busy)return h+'<p><b>⏳ بنجهز نتيجتك…</b></p><div class="lrbar"><i></i></div><div id="lrst">'+LRST.map(function(x,i){return '<div class="lrs'+(i==0?' on':'')+'">'+(i==0?'<i class="lrsp"></i> ':'• ')+x+'</div>'}).join('')+'</div><p class="hint">بياخد من 10 لـ 30 ثانية. تقدر تستنى هنا.</p></div>';
+ if(lr&&lr.err)return h+'<div class="alert bad">'+esc(lr.err)+'</div><div class="pay"><button class="btn am" id="lrre">🔁 إعادة التقييم</button><button class="btn sm" id="lrx">قفل</button></div></div>';
+ if(lr&&lr.card){var c=lr.card,col=function(v){return v>=8?'var(--gn)':v>=6?'#d99a00':'var(--am)'};
+  return h+'<div class="lrsc">'+trScore(c.score)+'<div class="hint" style="font-size:.4em">من 100</div></div>'+(c.summary?'<p style="text-align:center">'+esc(c.summary)+'</p>':'')+
+   ((c.criteria||[]).length?'<h4>📊 التقييم بالتفصيل</h4>'+c.criteria.map(function(k){return '<div class="lrc"><span>'+esc(k.name)+'</span><div class="bx"><i style="width:'+(k.score*10)+'%;background:'+col(k.score)+'"></i></div><b>'+k.score+'</b></div>'}).join(''):'')+
+   ((c.good||[]).length?'<h4>✅ اللي عملته صح</h4><ul>'+c.good.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
+   ((c.improve||[]).length?'<h4>🔧 محتاج تحسّن</h4>'+c.improve.map(function(x){return '<div class="adv mid"><div>'+esc(x.issue)+'</div>'+(x.better?'<div class="hint">💬 الأحسن تقول: «'+esc(x.better)+'»</div>':'')+'</div>'}).join(''):'')+
+   (c.tip?'<div class="lrb lrtip" id="lrtip">💡 <b>ركّز المرة الجاية على:</b> '+esc(c.tip)+'</div>':'')+
+   '<div class="pay">'+(lr.brief&&lr.mode!='exam'?'<button class="btn am" id="lragain">🔁 جرّب نفس الموقف تاني</button>':'')+'<button class="btn'+(lr.brief&&lr.mode!='exam'?'':' am')+'" id="lrnew">📞 مكالمة جديدة</button>'+(vcTtsCan()?'<button class="btn sm" data-saysel="#lrtip">🔊 اسمع</button>':'')+'<button class="btn sm" id="lrx">قفل</button></div></div>'}
+ if(lv&&lv.prep&&lv.step==1)return h+'<p><b>⏳ بنجهزلك المكالمة…</b></p><div class="lrbar"><i></i></div><div class="lrs on"><i class="lrsp"></i> '+(lv.brief||ex?'بنجهز الاتصال':'بنختار موقف مناسب من المنهج')+'</div><div class="lrs">• بنجهز الاتصال الصوتي</div><div class="pay"><button class="btn sm" id="lvpx">إلغاء</button></div></div>';
+ if(lv&&lv.prep)return h+'<div class="alert" style="margin:6px 0">✅ المكالمة جاهزة. اقرا الموقف كويس، ولما تكون مستعد دوس «ابدأ».</div>'+BR(bf,true)+'<p class="hint">🎧 استخدم سماعة أو مكان هادي. متذكرش أسماء أو أرقام عملاء حقيقيين.</p><div class="pay"><button class="btn am" id="lvstart">▶️ أنا جاهز — ابدأ المكالمة</button>'+(ex?'':'<button class="btn sm" id="lvnew">🔄 موقف تاني</button>')+'<button class="btn sm" id="lvpx">رجوع</button></div></div>';
+ if(lv&&lv.on)return h+'<div class="row"><div class="alert" id="lvst" style="flex:1;margin:0">'+esc(lv.st||'')+'</div><span class="lrtm" id="lvtm">00:00</span></div>'+(bf?'<details><summary class="hint">📋 الموقف والمطلوب منك</summary>'+BR(bf,false)+'</details>':'')+'<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span class="hint">🎙️ صوتك:</span><div style="flex:1;height:8px;background:var(--ln);border-radius:4px;overflow:hidden"><div id="lvmeter" style="height:100%;width:0;background:var(--gn);transition:width .1s"></div></div><button class="btn sm" id="lvaud">🔊 شغّل الصوت</button></div><div class="hint" id="lvdbg" style="font-size:.8em"></div><div class="aim" id="lvtr"></div><div class="pay"><button class="btn am" id="lvend">⏹ إنهاء وتقييم</button><button class="btn sm" id="lvcx">إلغاء من غير تقييم</button></div></div>';
+ return h+'<p class="hint">بتكلّم الذكاء الاصطناعي بصوتك ويرد عليك بصوت طبيعي، زي مكالمة بالظبط. الأول بنجهزلك موقف تقراه وتستعد، وبعدين تبدأ لما تكون جاهز، وفي الآخر بتاخد درجتك بالتفصيل.</p><div class="f"><div><label for="lvm">النوع</label><select id="lvm"><option value="roleplay">محاكاة: '+(T.role=='branch_manager'?'موقف في الفرع':'عميل حقيقي')+'</option><option value="exam"'+(T.lvm=='exam'?' selected':'')+'>امتحان شفوي (5 أسئلة)</option></select></div><div><label for="lvv">صوت الذكاء الاصطناعي</label><select id="lvv">'+Object.keys(TRV).map(function(k){return '<option value="'+k+'"'+(T.lvv==k?' selected':'')+'>'+TRV[k]+'</option>'}).join('')+'</select></div></div><div class="pay"><button class="btn am" id="lvgo">📞 جهّز المكالمة</button></div><p class="hint">محتاج سماعة أو مكان هادي. صوتك بيتبعت لجوجل علشان المكالمة تشتغل، فمتذكرش أسماء أو أرقام عملاء حقيقيين.</p></div>'}
 async function trClick(T,t){var id=t.id,ex=T.ex,sv=function(){if(ex&&$('#exa'))ex.ans[ex.i]=$('#exa').value};
  if(id=='trmic'){vcListen(t,$('#trm'),function(){var b=$('#trs');if(b)b.click()});return true}
  if(id=='exmic'){vcListen(t,$('#exa'));return true}
@@ -3123,13 +3152,21 @@ async function trClick(T,t){var id=t.id,ex=T.ex,sv=function(){if(ex&&$('#exa'))e
  if(id=='exfin'){sv();var emp=ex.qs.filter(function(q,i){return !(ex.ans[i]||'').trim()}).length;if(emp&&!confirm('فيه '+emp+' سؤال من غير إجابة، وهياخدوا صفر. تكمل التصحيح؟'))return true;
   t.disabled=true;$('#trst').textContent='⏳ بيصحح…';var g=await trInvoke({action:'exam_grade',id:ex.id,role:T.role,answers:ex.ans});t.disabled=false;$('#trst').textContent='';
   if(g){ex.res=g;aiTrain();if(VC.auto)vcSay('درجتك '+g.score+' من 100. '+g.strengths+'. '+g.improve)}return true}
- if(id=='lvgo'){T.lvm=$('#lvm').value;T.lvv=$('#lvv').value;vcHush();T.lv={on:true,st:'⏳ بيجهز…',lines:[]};aiTrain();
-  var ui={status:function(s){if(!T.lv)return;T.lv.st=s;var e=$('#lvst');if(e)e.textContent=s},
+ if(id=='lvgo'){T.lvm=$('#lvm').value;T.lvv=$('#lvv').value;vcHush();trPrep(T,null);return true}
+ if(id=='lvnew'){trPrep(T,null);return true}
+ if(id=='lvpx'){T.lv=null;aiTrain();return true}
+ if(id=='lrx'){T.lr=null;aiTrain();return true}
+ if(id=='lrre'){trEval(T);return true}
+ if(id=='lrnew'){T.lr=null;T.lv=null;aiTrain();var g=$('#lvgo');if(g)g.scrollIntoView({behavior:'smooth',block:'center'});return true}
+ if(id=='lragain'){var b0=T.lr&&T.lr.brief;trPrep(T,b0);return true}
+ if(id=='lvstart'){var P0=T.lv&&T.lv.prep?T.lv:null;if(!P0)return true;t.disabled=true;var bf=P0.brief,pre=P0.tok&&Date.now()-P0.tok.at<90000?{token:P0.tok.token,setup:P0.tok.setup}:null;
+  T.lv={on:true,st:'⏳ بيتصل…',lines:[],brief:bf};aiTrain();
+  var ui={status:function(s){if(!T.lv)return;T.lv.st=s;var e=$('#lvst');if(e)e.textContent=s;if(/شغالة/.test(s)&&!T.lv.t0){T.lv.t0=Date.now();clearInterval(T.lvTm);T.lvTm=setInterval(function(){var e2=$('#lvtm');if(!T.lv||!T.lv.t0)return clearInterval(T.lvTm);if(e2){var sc=Math.floor((Date.now()-T.lv.t0)/1000);e2.textContent=(sc/60<10?'0':'')+Math.floor(sc/60)+':'+(sc%60<10?'0':'')+sc%60}},1000)}},
    line:function(role,text,fin){if(!T.lv)return;var L=T.lv.lines,last=L[L.length-1];if(last&&last.role==role&&!last.fin){last.text=text;last.fin=fin}else L.push({role:role,text:text,fin:fin});lvDraw(T)},
    closed:function(){if(T.lv)trLiveEnd(T,true)},level:function(x){var e=document.getElementById('lvmeter');if(e)e.style.width=Math.min(100,Math.round(x*400))+'%'},dbg:function(t){var e=document.getElementById('lvdbg');if(e)e.textContent=t}};
-  try{await liveStart({mode:T.lvm,role:T.role,topic:($('#trt')||{}).value||'',voice:T.lvv},ui);
+  try{await liveStart({mode:T.lvm,role:T.role,topic:($('#trt')||{}).value||'',voice:T.lvv,brief:bf,pre:pre},ui);
    T.lvChk=setInterval(function(){if(LV&&!document.getElementById('lvst')){trLiveEnd(T,false)}if(LV&&Date.now()-LV.started>20*60000){msg('المكالمة وصلت 20 دقيقة وهتتقفل',1);trLiveEnd(T,true)}},3000)}
-  catch(e){T.lv=null;aiTrain();msg(e.message||String(e),1)}return true}
+  catch(e){T.lv=null;clearInterval(T.lvTm);aiTrain();msg(e.message||String(e),1)}return true}
  if(id=='lvaud'){if(LV&&LV.ctx){try{await LV.ctx.resume()}catch(e){}try{LV.remic&&LV.remic()}catch(e){}var b1=LV.ctx.createBuffer(1,2400,24000),d1=b1.getChannelData(0);for(var k=0;k<2400;k++)d1[k]=Math.sin(k/6)*0.15*(1-k/2400);var s1=LV.ctx.createBufferSource();s1.buffer=b1;s1.connect(LV.ctx.destination);s1.start();var st=$('#lvst');if(st)st.textContent=LV.ctx.state=='running'?'🟢 الصوت شغال — لو مش سامع، علّي صوت الوسائط في الموبايل':'⚠️ الصوت لسه مقفول من المتصفح'}return true}
  if(id=='lvend'){t.disabled=true;await trLiveEnd(T,true);return true}
  if(id=='lvcx'){await trLiveEnd(T,false);return true}
