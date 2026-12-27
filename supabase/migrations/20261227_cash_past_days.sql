@@ -1,0 +1,6 @@
+-- صلاحية cash.past: تسجيل/تعديل/إلغاء حركات الخزنة في أيام فاتت
+-- perm_catalog += 'cash.past'
+-- cash_entries_guard: أي insert/update على يوم < النهارده محتاج cash.past أو system_admin (والأيام المقفولة زي ما هي)
+-- cash_void: يوم فات → cash.past؛ النهارده → cash.close أو cash.past
+-- cash_entry_edit(p_id uuid, p jsonb): تعديل المبلغ/البيان/البند/التاريخ/الربح
+-- (اتطبقت مباشرة على قاعدة البيانات بنفس الاسم cash_past_days)
