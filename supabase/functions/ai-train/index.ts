@@ -92,10 +92,10 @@ Deno.serve(async (req) => {
     if (me.role !== 'system_admin' && !P.includes('ai.train')) return out(403, { error: 'التدريب مش مفعّل ليك. كلم المدير العام.' });
     const b = await req.json().catch(() => ({}));
     const role = ROLE[b.role] ? b.role : 'sales';
-    const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token', 'live_prep'].includes(b.action) ? b.action : 'lesson';
+    const action = ['lesson', 'roleplay', 'evaluate', 'ask', 'exam_start', 'exam_grade', 'live_token', 'live_prep', 'weak_points'].includes(b.action) ? b.action : 'lesson';
     const { data: pbRow } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'train_playbook').maybeSingle();
     const pb = (pbRow?.value || {})[role] || {};
-    if (!String(pb.method || '').trim()) return out(200, { error: 'لسه منهج وظيفة «' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج الوظيفة».' });
+    if (action !== 'weak_points' && !String(pb.method || '').trim()) return out(200, { error: 'لسه منهج وظيفة «' + ROLE[role] + '» متسجلش. المدير العام أو الـ HR يكتبه الأول من «منهج الوظيفة».' });
     if (!okey && !gkey) return out(200, { error: 'مفيش مفتاح ذكاء اصطناعي في Supabase' });
     const { data: cr } = await admin.from('app_settings').select('value').eq('tenant_id', me.tenant_id).eq('key', 'ai_config').maybeSingle();
     const c = cr?.value || {};
@@ -134,6 +134,28 @@ ${pb.stats ? 'مستوى الأداء المستهدف (للاسترشاد): ' +
       if (!txt) throw new Error(/quota|exhausted|per day/i.test(last) ? 'الحد اليومي المجاني لكل موديلات جوجل المتاحة خلص النهارده. جرّب بكرة، أو فعّل الدفع في حساب Google AI Studio عشان يشتغل من غير حد.' : /demand|overload|503|429/i.test(last) ? 'خدمة الذكاء الاصطناعي عليها ضغط دلوقتي، جرّب بعد دقيقة' : 'الذكاء الاصطناعي ما ردش: ' + last);
       return txt;
     };
+    // ===== الأخطاء المتكررة (للإدارة): من نتايج التدريب اللي في صلاحية المستخدم بس =====
+    if (action === 'weak_points') {
+      if (!(me.role === 'system_admin' || P.includes('hr.manage') || P.includes('ai.perf'))) return out(403, { error: 'غير مسموح لك' });
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(b.from || '') ? b.from : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const to = /^\d{4}-\d{2}-\d{2}$/.test(b.to || '') ? b.to : new Date().toISOString().slice(0, 10);
+      let q = db.from('train_results').select('role,branch_id,kind,score,details').not('score', 'is', null).gte('created_at', from + 'T00:00:00+02:00').lte('created_at', to + 'T23:59:59+02:00').order('created_at', { ascending: false }).limit(300);
+      if (ROLE[b.trole]) q = q.eq('role', b.trole);
+      if (b.branch) q = q.eq('branch_id', b.branch);
+      const { data: R, error: qe } = await q; if (qe) return out(200, { error: qe.message });
+      const rows = R || []; if (rows.length < 2) return out(200, { n: rows.length, avg: null, crit: [], items: [], note: 'محتاج تدريبات أكتر في الفترة دي عشان يطلع تحليل.' });
+      const avg = Math.round(rows.reduce((s: number, x: any) => s + +x.score, 0) / rows.length);
+      const CM: Record<string, { s: number; n: number }> = {};
+      rows.forEach((x: any) => (x.details?.card?.criteria || []).forEach((c: any) => { const k = String(c.name || '').trim(); if (!k) return; CM[k] = CM[k] || { s: 0, n: 0 }; CM[k].s += +c.score || 0; CM[k].n++; }));
+      const crit = Object.entries(CM).filter(([, v]) => v.n >= 2).map(([k, v]) => ({ name: k, avg: Math.round(v.s / v.n * 10) / 10, n: v.n })).sort((a, b) => a.avg - b.avg).slice(0, 8);
+      const iss: string[] = [];
+      rows.forEach((x: any) => { const c = x.details?.card; if (c?.improve) c.improve.forEach((i: any) => iss.push(String(i.issue || '').slice(0, 200))); else if (x.details?.feedback) { const m = String(x.details.feedback).split(/##\s*(?:اللي محتاج يتحسن|محتاج تحسّن)[^\n]*\n/)[1]; if (m) iss.push(m.split(/\n##/)[0].slice(0, 400)); } else if (x.details?.improve) iss.push(String(x.details.improve).slice(0, 300)); });
+      if (!iss.length) return out(200, { n: rows.length, avg, crit, items: [] });
+      const t = await llm([{ role: 'system', content: 'انت محلل تدريب في شركة بيع بالتقسيط في مصر. اكتب بالعامية المصرية وباختصار. ممنوع تذكر أسماء أشخاص.' }, { role: 'user', content: `دي ملاحظات التحسين من ${rows.length} تدريب لموظفين:\n${iss.slice(0, 200).map((x, i) => (i + 1) + '. ' + x).join('\n')}\n\nجمّع الملاحظات المتشابهة وطلّع أكتر 5 أخطاء متكررة. رجّع JSON بس:\n{"items":[{"issue":"الخطأ في جملة","count":عدد الملاحظات اللي بتقوله تقريبًا,"why":"ليه بيأثر في سطر","fix":"تمرين أو نصيحة عملية للمدير يدرب عليها الفريق"}]}` }], 1500, true, true);
+      const J = jsonOf(t);
+      const items = (J?.items || []).slice(0, 5).map((x: any) => ({ issue: String(x.issue || '').slice(0, 200), count: Math.max(1, Math.round(+x.count || 1)), why: String(x.why || '').slice(0, 300), fix: String(x.fix || '').slice(0, 300) })).sort((a: any, b: any) => b.count - a.count);
+      return out(200, { n: rows.length, avg, crit, items });
+    }
     // ===== مكالمة صوتية حية =====
     if (action === 'live_token' || action === 'live_prep') {
       if (!gkey) return out(200, { error: 'المكالمة الصوتية الحية محتاجة مفتاح Gemini في Supabase' });

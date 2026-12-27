@@ -1,0 +1,4 @@
+-- التدريب الإلزامي: خطط + حالة الالتزام + تذكير كل ساعة (train-remind)
+-- (اتطبقت مباشرة على قاعدة البيانات؛ الملف ده للتوثيق)
+-- tables: train_plans · functions: _tp_today, _tp_range, _tp_members, _tp_rows, _tp_live, train_plan_status, train_my_plans, train_plan_save, train_plan_delete, train_remind
+-- cron: train-remind '5 * * * *'
