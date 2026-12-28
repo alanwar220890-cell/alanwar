@@ -1,0 +1,4 @@
+-- legal_steps: محضر / جلسة / حكم (ref_no, ref_year, place, at_date, amount, against[b,g1,g2]) — RLS زي legal_suits
+-- legal_msgs: سجل رسايل الشؤون بالمرحلة والمستلم (علشان المرحلة متتكررش)
+-- نصوص الرسايل: app_settings key = legal_msg_tpl
+-- (اتطبقت مباشرة بالاسم legal_steps_msgs)
