@@ -1,0 +1,1 @@
+-- legal_steps.details jsonb: type(hodori/ghiyabi/etibari), prison, labor, suspend, bail, fine, comp, other
