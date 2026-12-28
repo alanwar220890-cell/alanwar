@@ -334,7 +334,10 @@ var CU_CATS={all:'الكل',active:'ساري (عليه أقساط)',late:'متأ
 var CU_HEAD=['كود العميل','الاسم','الهاتف','الرقم القومي','العنوان','المنطقة','نوع السكن','الدخل الشهري','الفرع','موافقة تسويق'];
 function knum(id){var e=$('#'+id);if(!e)return null;var v=cuDig(e.value).replace(/[٫,]/g,'.').replace(/[^0-9.]/g,'');return v===''?null:+v}
 function cuDig(s){return String(s==null?'':s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)})}
-function cuNorm(s){return String(s==null?'':s).replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ة/g,'ه').replace(/[\u0640\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(\S+?)(الدين|الله)(?= |$)/g,function(m0,a1,w,t2){return a1+(w=='عبد'||w=='ابو'?w+t2:w+' '+t2)})}
+// حروف الكود التابع: A=أ B=ب C=ج D=د E=ه … (زي السيرفر)
+var CODE_AR='أبجدهوزحطيكلمنسعفصقرشتثخذض';
+function codeAr(s){return String(s==null?'':s).replace(/[A-Za-z]/g,function(ch){return CODE_AR.charAt(ch.toUpperCase().charCodeAt(0)-65)}).replace(/[اإآٱ]/g,'أ').replace(/[\u0640\u064B-\u0652]/g,'')}
+function cuNorm(s){return String(s==null?'':s).replace(/[A-Za-z]/g,function(ch){return CODE_AR.charAt(ch.toUpperCase().charCodeAt(0)-65)}).replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ة/g,'ه').replace(/[\u0640\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(عبد|ابو) /g,'$1$2').replace(/(^| )(\S+?)(الدين|الله)(?= |$)/g,function(m0,a1,w,t2){return a1+(w=='عبد'||w=='ابو'?w+t2:w+' '+t2)})}
 function cuWords(s){return String(s||'').trim().replace(/(^|\s)(عبد|ابو|أبو)(?=ال)/g,'$1$2 ').replace(/(\S{2,})(الدين|الله)(?=\s|$)/g,'$1 $2').split(/\s+/).filter(Boolean).length}
 function cuQ(v){v=v==null?'':String(v);return /[",\n\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function cuParse(text){
@@ -823,10 +826,10 @@ async function vCon(md){var Q=md==='q'&&vCon._r&&$('#conlist');
  function cust(){var id=$('#kc').value;return cu.filter(function(x){return x.id==id})[0]}
  function kcodeBr(){var c=cust();return c?c.branch_id:($('#ncb')&&$('#ncb').value)||S.me.branch_id}
  async function kcodeRenew(c){var cc=c.customer_code,r=await sb.from('contracts').select('code').eq('customer_id',c.id);var e=$('#kcode'),h=$('#kcodeh');if(r.error||!e||cust()!==c||!(r.data||[]).length)return;
-  var used={};r.data.forEach(function(x){used[String(x.code||'').toUpperCase()]=1});var L='ABCDEFGHIJKLMNOPQRSTUVWXYZ',nx='';for(var i=0;i<L.length;i++)if(!used[cc+L[i]]){nx=cc+L[i];break}
+  var used={};r.data.forEach(function(x){used[codeAr(x.code)]=1});var L=CODE_AR,nx='';for(var i=0;i<L.length;i++)if(!used[codeAr(cc)+L[i]]){nx=cc+L[i];break}
   if(!nx)return;e.value=nx;if(h){h.textContent='🔁 العميل ده ليه بيعة قبل كده — البيعة الجديدة هتاخد كود '+nx+' وتفضل تابعة لكود '+cc+'. تقدر تغيّر الحرف.';h.className='hint'}}
  function kcodeChk(){var e=$('#kcode'),h=$('#kcodeh');if(!e||e.readOnly||!h)return true;var v=e.value.trim(),c=cust(),bid=kcodeBr();if(!v){h.textContent='من غير كود — تقدر تضيفه بعدين.';h.className='hint';return true}
-  if(c&&c.customer_code&&v!=c.customer_code){if(v.indexOf(c.customer_code)==0&&/^[A-Za-zأ-ي]{1,2}$/.test(v.slice(c.customer_code.length))){h.textContent='✓ بيعة تجديد تابعة لكود '+c.customer_code;h.className='hint';return true}h.textContent='⚠️ العميل ليه كود '+c.customer_code+' — العقد هياخد '+c.customer_code+' أو '+c.customer_code+' بحرف (زي '+c.customer_code+'A). أي كود تاني هيتحفظ '+c.customer_code+'.';h.className='hint';return true}
+  if(c&&c.customer_code&&v!=c.customer_code){if(v.indexOf(c.customer_code)==0&&/^[A-Za-zأ-يآ]{1,2}$/.test(v.slice(c.customer_code.length))){h.textContent='✓ بيعة تجديد تابعة لكود '+c.customer_code+(codeAr(v)!=v?' — هيتحفظ '+c.customer_code+codeAr(v.slice(c.customer_code.length)):'');h.className='hint';return true}h.textContent='⚠️ العميل ليه كود '+c.customer_code+' — العقد هياخد '+c.customer_code+' أو '+c.customer_code+' بحرف (زي '+c.customer_code+'أ أو '+c.customer_code+'ب). أي كود تاني هيتحفظ '+c.customer_code+'.';h.className='hint';return true}
   var o=cu.filter(function(x){return x.customer_code==v&&x.branch_id==bid&&(!c||x.id!=c.id)})[0];if(o){h.innerHTML='⚠️ الكود ده متسجل قبل كده للعميل «'+esc(o.full_name)+'» في نفس الفرع. مسموح بس لو عقوده كلها منتهية، والبرنامج هيتأكد وقت الحفظ.';h.className='hint';return true}h.textContent='✓ الكود متاح';h.className='hint';return true}
  function setCust(c){
   var b=$('#kbuy');if(!b)return;
