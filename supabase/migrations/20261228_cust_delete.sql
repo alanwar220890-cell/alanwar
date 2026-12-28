@@ -1,0 +1,2 @@
+-- صلاحية cust.delete + cust_delete(p_id, p_reason): حذف عميل اتضاف بالغلط لو مفيش عليه بيعات تقسيط ولا فواتير كاشير
+-- (اتطبقت مباشرة: cust_delete_perm + cust_delete_fix)
