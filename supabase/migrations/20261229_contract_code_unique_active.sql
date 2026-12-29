@@ -1,0 +1,5 @@
+-- كل بيعة ليها كود لوحدها: مفيش عقدين شغالين بنفس الكود في نفس الفرع
+-- _code_next_free(branch, base, except): أول حرف فاضي بترتيب أبجد هوز
+-- contracts_code_sync: لو كود العميل مستخدم لعقد شغال لنفس العميل → base + أول حرف فاضي؛ لو لعميل تاني → خطأ
+-- تنظيف: العقود الشغالة المكررة اتعدلت (الأقدم فضل بكوده) — النسخة الاحتياطية في code_backup_20261228 (tbl = contracts_dup)
+-- (اتطبقت مباشرة: contract_code_unique_active, contract_code_unique_active_base, fix_duplicate_active_codes)
