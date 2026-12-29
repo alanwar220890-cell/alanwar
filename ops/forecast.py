@@ -95,14 +95,16 @@ def fit_branch(b, m0):
     if ld and obs and sum(obs) > 0:
         r_leg = 0.5 * 0.03 + 0.5 * min(0.15, (sum(obs) / len(obs)) / ld)
     fut = {x['m']: x for x in b.get('future_due', [])}
-    return dict(r_cur=r_cur, sd=sd, avg_n=avg_n, avg_v=avg_v, slope=slope, cv=cv, down_ratio=down_ratio, r_leg=r_leg, fut=fut,
+    cur = (({x['m']: x for x in ph}).get(m0) or {})
+    so_far = dict(coll=float(cur.get('total', 0) or 0) - float(cur.get('legal', 0) or 0), legal=float(cur.get('legal', 0) or 0), sales=float((sh.get(m0) or {}).get('v', 0) or 0))
+    return dict(so_far=so_far, r_cur=r_cur, sd=sd, avg_n=avg_n, avg_v=avg_v, slope=slope, cv=cv, down_ratio=down_ratio, r_leg=r_leg, fut=fut,
                 arrears=b.get('arrears_now') or 0, legal_debt=ld, live=({x['m']: x for x in ph}))
 
 
 def simulate(p, months, scen, cal, ideas, rng, n=N_SIM):
     """بيرجع لكل شهر قوايم بقيم المحاكاة"""
     H = len(months)
-    keys = ['coll', 'rate', 'sales_v', 'sales_n', 'legal', 'cash_in']
+    keys = ['coll', 'owed', 'rate', 'sales_v', 'sales_n', 'legal', 'cash_in']
     out = {k: [[0.0] * n for _ in range(H)] for k in keys}
     probs = [s['prob'] for s in scen]
     for i in range(n):
@@ -132,17 +134,23 @@ def simulate(p, months, scen, cal, ideas, rng, n=N_SIM):
             coll_arr = arrears * min(0.9, r_arr * k_c)
             coll = coll_cur + coll_arr
             base_owed = due + arrears
-            rate = coll / base_owed if base_owed else 0
             legal = ldebt * min(0.5, r_leg * sm['legal'] * (1 + up['legal']))
             mult = sm['sales'] * c_s * (1 + up['sales']) * math.exp(rng.gauss(0, p['cv']) - p['cv'] ** 2 / 2)
             sv = max(0.0, (p['avg_v'] + p['slope'] * (h + 1)) * mult)
             sn = max(0.0, p['avg_n'] * mult)
-            out['coll'][h][i] = coll
-            out['rate'][h][i] = rate * 100
+            # الشهر الحالي: اللي اتحصل فعلًا لحد النهارده + المتوقع في باقي الشهر
+            sf = p['so_far'] if h == 0 else {'coll': 0.0, 'legal': 0.0, 'sales': 0.0}
+            coll_t, owed_t = coll + sf['coll'], base_owed + sf['coll']
+            out['coll'][h][i] = coll_t
+            out['owed'][h][i] = owed_t
+            out['rate'][h][i] = (coll_t / owed_t * 100) if owed_t else 0
+            if h == 0 and sf['sales'] > sv:
+                sn = sn * sf['sales'] / sv if sv else sn
+                sv = sf['sales']
             out['sales_v'][h][i] = sv
             out['sales_n'][h][i] = sn
-            out['legal'][h][i] = legal
-            out['cash_in'][h][i] = coll + legal + sv * p['down_ratio']
+            out['legal'][h][i] = legal + sf['legal']
+            out['cash_in'][h][i] = coll_t + legal + sf['legal'] + sv * p['down_ratio']
             # الشهر الجاي: اللي متدفعش يتراكم، وجزء يروح للشؤون
             moved = arrears * to_legal
             arrears = max(0.0, arrears - coll_arr - moved + (due - coll_cur))
@@ -249,6 +257,9 @@ def run(job):
                        'params': {'pay_rate_hist': round(hist_rate, 1), 'sales_avg6': round(p['avg_v']), 'sales_n_avg6': round(p['avg_n'], 1),
                                   'arrears_now': round(p['arrears']), 'legal_debt': round(p['legal_debt']), 'legal_rate': round(p['r_leg'] * 100, 1)},
                        'ideas_eval': [dict(e, chosen=e['id'] in chosen) for e in ev], 'chosen': chosen, 'solver': status, 'warnings': warn})
+    for cs in (comp_base, comp_plan):
+        if cs:
+            cs['rate'] = [[(c / o * 100) if o else 0 for c, o in zip(cs['coll'][h], cs['owed'][h])] for h in range(len(months))]
     comp = {'base': summarize(comp_base, months), 'plan': summarize(comp_plan, months)} if comp_base else {}
     # دقة التوقعات اللي فاتت: الشهر اللي خلص قصاد توقعه
     acc = []
@@ -260,7 +271,7 @@ def run(job):
             for row in (bf.get('base') or {}).get('coll', []):
                 if row['m'] >= m0:
                     continue
-                act = next((x.get('total', 0) for x in b.get('pay_hist', []) if x['m'] == row['m']), None)
+                act = next(((x.get('total', 0) or 0) - (x.get('legal', 0) or 0) for x in b.get('pay_hist', []) if x['m'] == row['m']), None)
                 if act is None:
                     continue
                 acc.append({'branch': b['name'], 'm': row['m'], 'metric': 'التحصيل', 'fc': row['p50'], 'p10': row['p10'], 'p90': row['p90'], 'actual': act,
