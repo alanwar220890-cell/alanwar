@@ -1,0 +1,42 @@
+name: محرك التوقعات (Monte Carlo + OR-Tools)
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # كل 10 دقايق بيشوف لو فيه قراءة مستنية الحساب (من غير ما يسطّب حاجة لو مفيش)
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: 'تجربة ببيانات وهمية من غير ما يحفظ'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: forecast
+  cancel-in-progress: false
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: فيه طلبات؟
+        id: chk
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+        run: |
+          if [ "${{ inputs.demo }}" = "true" ]; then echo "go=1" >> $GITHUB_OUTPUT; exit 0; fi
+          if [ -z "$OPS_TOKEN" ]; then echo "go=0" >> $GITHUB_OUTPUT; exit 0; fi
+          URL=$(grep -oP 'url:\s*"\K[^"]+' config.js); KEY=$(grep -oP 'key:\s*"\K[^"]+' config.js)
+          N=$(curl -s -X POST "$URL/rest/v1/rpc/fc_pending" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' --data "{\"p_token\":\"$OPS_TOKEN\"}")
+          echo "pending=$N"; if [ "$N" != "0" ] && [ -n "$N" ]; then echo "go=1" >> $GITHUB_OUTPUT; else echo "go=0" >> $GITHUB_OUTPUT; fi
+      - uses: actions/setup-python@v5
+        if: steps.chk.outputs.go == '1'
+        with:
+          python-version: '3.12'
+      - if: steps.chk.outputs.go == '1'
+        run: pip install --quiet ortools==9.11.4210
+      - name: الحساب
+        if: steps.chk.outputs.go == '1'
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+        run: python ops/forecast.py ${{ inputs.demo && '--demo' || '' }}

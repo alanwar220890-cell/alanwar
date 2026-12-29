@@ -1,0 +1,5 @@
+-- قراءة الفروع والتوقعات:
+-- fc_runs (status: ai → engine → done/error) + RLS (ai.fc أو الأدمن) + صلاحية ai.fc في perm_catalog
+-- fc_inputs(tenant): بيانات مجمعة لكل فرع (مبيعات 24 شهر، أقساط مستحقة ومسددة، أقساط جاية 12 شهر، متأخرات وفئاتها، شؤون، تحصيلات، موظفين)
+-- fc_request(months): بيجمع المدخلات + لوحات الأوائل وينده fc-ai (x-hook) → الذكاء الاصطناعي يطلّع السوق والسيناريوهات والأفكار
+-- fc_pending / fc_engine_fetch / fc_engine_save (OPS_TOKEN) → ops/forecast.py على GitHub Actions (Monte Carlo + OR-Tools CP-SAT)
