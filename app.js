@@ -2109,12 +2109,20 @@ document.addEventListener('click',function(e){var t=e.target.closest&&e.target.c
 // أفضل المحامين في الشهر: عملاء دفعوا على ملفاتهم + مواعيد اتفاق بتتاخد بانتظام وبتتنفذ
 async function lgTop(mo){var box=$('#lgtop');if(!box)return;mo=mo||new Date(Date.now()+2*36e5).toISOString().slice(0,7);
  var r=await sb.rpc('legal_top_lawyers',{p_month:mo+'-01'});if(!$('#lgtop'))return;if(r.error){box.innerHTML='';return}
- var R=(r.data&&r.data.rows||[]).filter(function(x){return +x.score>0||+x.cases>0}),md=['🥇','🥈','🥉'];
- var h='<details class="card"'+(S.lgTopOpen!==false?' open':'')+' id="lgtopd"><summary><b>🏆 أفضل المحامين في الشهر</b> <span class="hint">من الأفضل للأقل</span></summary>'+
- '<div class="f" style="margin:6px 0"><div><label for="lgtm">الشهر</label><input type="month" id="lgtm" value="'+mo+'"></div></div>'+
- (R.length?'<div class="tw"><table><tr><th>#</th><th>الاسم</th><th>عملاء دفعوا</th><th>المبلغ</th><th>مواعيد اتاخدت</th><th>اتنفذ منها</th><th>الانتظام</th><th>ملفات شغالة</th><th>النقاط</th></tr>'+
- R.map(function(x,i){return '<tr'+(i<3&&+x.score>0?' style="font-weight:600"':'')+'><td>'+(i<3&&+x.score>0?md[i]:(i+1))+'</td><td>'+esc(x.name||'—')+'</td><td>'+x.paid_cust+'</td><td>'+n(x.paid_amt)+'</td><td>'+x.prom_n+'</td><td>'+x.prom_kept+'</td><td>'+(x.prom_n?x.prom_weeks+' أسبوع · '+x.prom_days+' يوم':'—')+'</td><td>'+x.cases+'</td><td><b>'+x.score+'</b></td></tr>'}).join('')+'</table></div>':'<div class="hint">مفيش نشاط في الشهر ده.</div>')+
- '<p class="hint" style="margin-top:6px">طريقة الحساب: كل عميل دفع على ملف المحامي في الشهر = 3 نقط، كل ميعاد اتفاق خده = نقطة، ولو العميل دفع فعلًا لحد الميعاد بـ 3 أيام = نقطتين زيادة، وكل أسبوع في الشهر خد فيه مواعيد = نقطة (الانتظام). الترتيب بالنقاط، ولو اتساووا بالمبلغ اللي اتحصل.</p></details>';
+ var R=(r.data&&r.data.rows||[]),top=Math.max.apply(null,R.map(function(x){return +x.score}).concat([1])),
+  MC=[['#f5b301','#fff8e1'],['#9aa4b1','#f3f5f8'],['#c8793a','#fbf0e7']],
+  st=function(v,l){return '<div style="flex:1;min-width:0;text-align:center;padding:6px 2px;background:var(--bg2,#f6f7f9);border-radius:8px"><div style="font-weight:700;font-size:1.05em">'+v+'</div><div class="hint" style="font-size:.75em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+l+'</div></div>'};
+ var h='<details class="card"'+(S.lgTopOpen!==false?' open':'')+' id="lgtopd" style="overflow:hidden"><summary><b>🏆 أفضل المحامين ومناديب التحصيل</b></summary>'+
+ '<div class="row" style="margin:8px 0;gap:8px;align-items:center"><span class="hint">مترتبين من الأفضل للأقل</span><input type="month" id="lgtm" value="'+mo+'" style="max-width:150px"></div>';
+ if(!R.length)h+='<div class="hint">مفيش نشاط في الشهر ده.</div>';
+ R.forEach(function(x,i){var m=+x.score>0&&i<3?MC[i]:null,pct=Math.round(100*(+x.score)/top);
+  h+='<div style="border:1px solid '+(m?m[0]:'var(--line,#e4e6ea)')+';background:'+(m?m[1]:'transparent')+';border-radius:12px;padding:10px;margin:8px 0">'+
+  '<div style="display:flex;align-items:center;gap:10px"><div style="flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:'+(m?m[0]:'#c5cad3')+'">'+(i+1)+'</div>'+
+  '<div style="flex:1;min-width:0"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.name||'—')+'</div><div class="hint" style="font-size:.8em">'+esc(RL[x.role]||'')+' · '+x.cases+' ملف شغال</div></div>'+
+  '<div style="flex:none;text-align:center"><div style="font-size:1.4em;font-weight:800;line-height:1">'+x.score+'</div><div class="hint" style="font-size:.72em">نقطة</div></div></div>'+
+  '<div style="height:5px;border-radius:3px;background:var(--line,#e4e6ea);margin:8px 0;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(m?m[0]:'var(--pri,#2f6fed)')+'"></div></div>'+
+  '<div style="display:flex;gap:6px">'+st(x.paid_cust,'عملاء دفعوا')+st(n(x.paid_amt),'المبلغ')+st(x.prom_n+(x.prom_n?' <span class="hint" style="font-weight:400;font-size:.8em">('+x.prom_kept+' اتنفذ)</span>':''),'مواعيد')+st(x.prom_n?x.prom_weeks+'/'+Math.ceil(new Date(+mo.slice(0,4),+mo.slice(5,7),0).getDate()/7):'—','أسابيع منتظمة')+'</div></div>'});
+ h+='<p class="hint" style="margin-top:6px;font-size:.8em">النقاط: عميل دفع على ملفه = 3 · ميعاد اتفاق خده = 1 · العميل دفع لحد الميعاد (+3 أيام) = 2 زيادة · كل أسبوع خد فيه مواعيد = 1. ولو اتساووا، الأعلى في المبلغ.</p></details>';
  box.innerHTML=h;$('#lgtm').onchange=function(){S.lgTopM=this.value;lgTop(this.value)};$('#lgtopd').ontoggle=function(){S.lgTopOpen=this.open}}
 async function vLegal(){
  var v=$('#v'),role=S.me.role,mgr=can('legal.reassign'),canWork=can('legal.work'),canEnd=can('legal.status');
