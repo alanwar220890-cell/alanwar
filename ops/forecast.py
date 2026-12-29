@@ -11,7 +11,7 @@
      (أعلى مكسب متوقع بعد خصم التكلفة والمخاطرة، في حدود المجهود المتاح).
   4) يطلّع التوقع "من غير خطة" و"مع الخطة"، وتوقع الخزنة، وإنذار مبكر، ودقة التوقعات اللي فاتت.
 """
-import json, os, re, sys, math, random, datetime
+import json, os, re, sys, math, random, datetime, zlib
 from ortools.sat.python import cp_model
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -113,7 +113,8 @@ def simulate(p, months, scen, cal, ideas, rng, n=N_SIM):
         to_legal = tri(rng, 0.01, 0.03, 0.06)    # جزء من المتأخرات بيتحول للشؤون كل شهر
         arrears, ldebt = p['arrears'], p['legal_debt']
         # أثر الأفكار لكل محاكاة (مثلث أقل/متوقع/أعلى)
-        eff = [(it, tri(rng, it['low'], it['mid'], it['high']) / 100.0) for it in ideas]
+        # أثر الأفكار من مولد عشوائي منفصل، عشان المسار الأساسي يفضل هو هو (مقارنة عادلة: نفس الظروف بالفكرة ومن غيرها)
+        eff = [(it, tri(random.Random(zlib.crc32(it['id'].encode()) + i * 31), it['low'], it['mid'], it['high']) / 100.0) for it in ideas]
         for h, m in enumerate(months):
             sm = next((x for x in s['months'] if x['m'] == m), {'sales': 1, 'coll': 1, 'legal': 1})
             cm = [c for c in cal if c['m'] == m]
