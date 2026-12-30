@@ -1,0 +1,4 @@
+-- ربح الكاش معلومة بس (مش بيدخل الرصيد):
+-- cash_entries.kind = 'profit' (المبلغ = الربح) للتسجيل اليدوي لأي يوم؛ الرصيد في cash_report بيستبعد kind='profit'.
+-- _pos_profit(branch, from, to): ربح الكاشير (سعر البيع − التكلفة) × (الكمية − المرتجع) − الخصم.
+-- _cash_profit: بيعات كاش قديمة + ربح يدوي + الكاشير — مستخدم في cash_report و_perf_branches وfin_report.
