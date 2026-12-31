@@ -1,0 +1,2 @@
+-- ai_company_ctx: قواعد المحلل الذكي النصية بس + ملخص سياسة الائتمان الرقمية كمرجع للأرقام
+-- أرشفة قواعد ai_policies الرقمية القديمة (installment_income, down_payment, months, housing, delinquency)
