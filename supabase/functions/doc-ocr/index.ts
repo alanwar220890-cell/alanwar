@@ -25,6 +25,7 @@ function nid(n: string) {
 const MC: { t: number; fast: string[]; strong: string[] } = { t: 0, fast: [], strong: [] };
 // تقييم جودة القراءة من 100: الخانات الأساسية موجودة والأرقام منطقية
 function quality(r: any, kind: string) {
+  if (kind === 'iscore') return Array.isArray(r?.facilities) || r?.score != null ? 90 : 40;
   let q = 100; const b = r?.buyer || {}, n = dig(b.national_id).replace(/\D/g, '');
   if (!clean(b.name)) q -= 35; else if (String(b.name).trim().split(/\s+/).length < 3) q -= 10;
   if (n && !nid(n).ok) q -= 25; else if (!n) q -= 10;
@@ -100,6 +101,13 @@ const PI = `دي صور استمارة/طلب استعلام قديم لعميل
 {"date":"تاريخ الطلب YYYY-MM-DD","branch":"الفرع لو مكتوب","buyer":PERSON,"birth_date":"YYYY-MM-DD أو null","housing":"تمليك|إيجار قديم|إيجار جديد|null","net_income":رقم الدخل الشهري أو null,"product":"المنتج المطلوب","new_installment":القسط المطلوب أو null,
 "guarantor1":PERSON أو null,"guarantor2":PERSON أو null,"status":"cancelled|rejected|unknown","reason":"سبب الإلغاء أو الرفض لو مكتوب","notes":"ملاحظات","confidence":رقم من 0 لـ 100,"unclear":["الخانات اللي مش واضحة"]}
 قواعد: الأرقام إنجليزي، ما تخترعش بيانات، أي حاجة مش ظاهرة null، الرقم القومي 14 رقم بالظبط أو null.`.replace(/PERSON/g, '__P__');
+// تقرير I-Score: بناخد الالتزامات والمشاكل بس (رقم الدرجة نفسه مش داخل في القرار)
+const PISC = `دي صور تقرير ائتماني I-Score لعميل في مصر (من الشركة المصرية للاستعلام الائتماني / منصة مصر الرقمية). اقرا كل التسهيلات والالتزامات وطلّع JSON بس:
+{"report_date":"YYYY-MM-DD","name":"اسم صاحب التقرير","national_id":"14 رقم أو null","score":رقم أو null,
+"facilities":[{"lender":"الجهة (بنك/شركة)","type":"نوع التسهيل (قرض/بطاقة/تقسيط...)","monthly_installment":القسط الشهري أو null,"balance":الرصيد المتبقي أو null,"status":"منتظم|متأخر|مسدد|مغلق|محول للقضاء...","max_dpd":أقصى أيام تأخير أو null,"active":true لو لسه شغال وfalse لو اتقفل}],
+"total_monthly":إجمالي الأقساط الشهرية للتسهيلات الشغالة أو null,
+"issues":["كل مشكلة بجملة قصيرة وحالتها، مثلًا: تأخير 90 يوم مع بنك كذا 2024 — اتسدد، أو قضية من شركة كذا — لسه مفتوحة"],"unclear":["الحاجات اللي مش واضحة"]}
+قواعد: الأرقام إنجليزي ومن غير عملة. ما تخترعش بيانات. لو التقرير مفيهوش تسهيلات رجّع facilities فاضية.`;
 const num = (v: any) => { const s = dig(v).replace(/[,\s٬]/g, '').replace(/[^0-9.]/g, ''); return s === '' || isNaN(+s) ? null : +s; };
 function person(p: any, warn: string[], lbl: string) {
   if (!p || typeof p !== 'object') return null;
@@ -121,13 +129,22 @@ Deno.serve(async (req) => {
     const { data: perms } = await db.rpc('my_perms');
     const P: string[] = perms || [];
     const body = await req.json().catch(() => ({}));
-    const kind = body.kind === 'inquiry' ? 'inquiry' : 'contract';
-    if (!(P.includes('con.import') || (kind === 'inquiry' && P.includes('inv.create')))) return out(403, { error: 'مش مسموحلك تستورد ' + (kind === 'inquiry' ? 'استعلامات' : 'عقود') });
+    const kind = body.kind === 'inquiry' ? 'inquiry' : body.kind === 'iscore' ? 'iscore' : 'contract';
+    if (kind === 'iscore') { if (!['inv.create', 'inv.visit', 'inv.credit', 'inv.edit'].some((x) => P.includes(x))) return out(403, { error: 'مش مسموحلك' }); }
+    else if (!(P.includes('con.import') || (kind === 'inquiry' && P.includes('inv.create')))) return out(403, { error: 'مش مسموحلك تستورد ' + (kind === 'inquiry' ? 'استعلامات' : 'عقود') });
     const { data: me } = await admin.from('profiles').select('tenant_id').eq('id', u.user.id).single();
     const imgs = (Array.isArray(body.images) ? body.images : []).slice(0, 6).filter((i: any) => i && typeof i.b64 === 'string' && /^image\/(jpeg|png|webp)$/.test(i.mime || ''));
-    if (!imgs.length) return out(400, { error: 'صوّر البيعة الأول' });
+    if (!imgs.length) return out(400, { error: kind === 'iscore' ? 'ارفع صور تقرير I-Score الأول' : 'صوّر البيعة الأول' });
     if (imgs.reduce((s: number, i: any) => s + i.b64.length, 0) > 18_000_000) return out(400, { error: 'الصور كبيرة جدًا، قلّل عددها' });
     const PS = '__P__', PJ = '__PJ__';
+    if (kind === 'iscore') {
+      const r0: any = await vision(imgs, PISC, admin, me.tenant_id, kind);
+      if (r0.error) return out(200, r0.error === 'BUSY' ? { error: 'خدمة الذكاء الاصطناعي عليها ضغط كبير دلوقتي. جرّب تاني بعد دقيقتين.', busy: true } : { error: 'الذكاء الاصطناعي ما قدرش يقرا التقرير: ' + r0.error });
+      const fac = (Array.isArray(r0.facilities) ? r0.facilities : []).slice(0, 30).map((f: any) => ({ lender: clean(f.lender), type: clean(f.type), monthly: num(f.monthly_installment), balance: num(f.balance), status: clean(f.status), max_dpd: num(f.max_dpd), active: f.active !== false }));
+      const mon = fac.filter((f: any) => f.active).reduce((a: number, f: any) => a + (f.monthly || 0), 0);
+      return out(200, { kind, model: r0.model, quality: r0.q, report_date: isoDate(r0.report_date), name: clean(r0.name), national_id: dig(r0.national_id).replace(/\D/g, '') || null,
+        facilities: fac, monthly_total: num(r0.total_monthly) ?? mon, issues: (Array.isArray(r0.issues) ? r0.issues : []).map(clean).filter(Boolean).slice(0, 12), unclear: Array.isArray(r0.unclear) ? r0.unclear.map(clean).filter(Boolean).slice(0, 10) : [] });
+    }
     const r: any = await vision(imgs, (kind === 'inquiry' ? PI : PC).split(PS).join(PJ).replace(/__PJ__/g, '{"name":"الاسم كامل","national_id":"14 رقم","phone":"موبايل 11 رقم","address":"العنوان","id_address":"عنوان البطاقة لو مكتوب","relation":"صلة القرابة بالمشتري (للضامن)","job":"المهنة","employer":"جهة العمل"}'), admin, me!.tenant_id, kind);
     if (r.error) return out(200, r.error === 'BUSY' ? { error: 'خدمة الذكاء الاصطناعي عليها ضغط كبير دلوقتي ومش فاضية. جرّب تاني بعد دقيقتين.', busy: true } : { error: 'الذكاء الاصطناعي ما قدرش يقرا الصور: ' + r.error });
     const warn: string[] = [];
