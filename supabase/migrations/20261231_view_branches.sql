@@ -1,0 +1,3 @@
+-- فلتر المعارض: profiles.view_branches + app_view_branches() + set_view_branches(uuid[])
+-- app_scope بقى يحترم الفلتر، وسياسات القراءة (SELECT) اللي فيها all_branches بقت تحترمه
+-- نسخة من السياسات القديمة: policy_backup_20261231
