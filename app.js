@@ -2615,14 +2615,37 @@ var POS={tab:'sell',br:'',pool:'cash',cart:[],cn:'',cp:'',disc:'',method:'cash',
 var PMETH={cash:'كاش',visa:'فيزا',vodafone:'فودافون كاش',instapay:'إنستاباي',transfer:'تحويل بنكي'};
 function posBrs(){return stkBrs().filter(function(b){return b.sys_cash})}
 function posDue(s){return Math.max(0,Math.round((+s.total-+s.returned-+s.paid)*100)/100)}
-async function vPos(){var v=$('#v'),G=POS,BR=posBrs(),tabs=[['sell','🛒 بيع'],['list','🧾 الفواتير'],['due','⏳ الآجل']];
+async function vPos(){var v=$('#v'),G=POS,BR=posBrs(),tabs=[['sell','🛒 بيع'],['list','🧾 الفواتير'],['due','⏳ الآجل'],['scr','📱 مقاس الشاشة']];
  if(!can('pos.sell'))tabs.shift();if(!tabs.some(function(t){return t[0]==G.tab}))G.tab=tabs[0][0];
  if(!BR.length){v.innerHTML='<div class="card"><h2>🛒 الكاشير</h2><div class="alert bad">مفيش فرع مفعّل عليه نظام الكاش'+(S.me.role=='system_admin'?'. فعّله من «الإدارة ← الفروع».':'. كلم المدير العام.')+'</div></div>';return}
  if(!G.br||!BR.some(function(b){return b.id==G.br}))G.br=(BR.filter(function(b){return b.id==S.me.branch_id})[0]||BR[0]).id;
  v.innerHTML='<div class="card"><div class="row"><h2>🛒 الكاشير</h2>'+(BR.length>1?'<select id="psbr">'+opts(BR,'id','name',G.br)+'</select>':'<span class="hint">'+esc(bn(G.br))+'</span>')+'</div><div class="seg">'+tabs.map(function(t){return '<button class="btn sm'+(G.tab==t[0]?' am':'')+'" data-pst="'+t[0]+'">'+t[1]+'</button>'}).join('')+'</div></div><div id="psb"><div class="card"><p class="hint">⏳ بيحمّل…</p></div></div>';
  v.querySelectorAll('[data-pst]').forEach(function(b){b.onclick=function(){G.tab=b.getAttribute('data-pst');vPos()}});
  var sb3=$('#psbr');if(sb3)sb3.onchange=function(){if(G.cart.length&&!confirm('الفاتورة اللي مفتوحة هتتمسح. تكمل؟')){this.value=G.br;return}G.br=this.value;G.cart=[];vPos()};
- if(G.tab=='sell')return posSell();if(G.tab=='list')return posList();return posDueList()}
+ if(G.tab=='sell')return posSell();if(G.tab=='list')return posList();if(G.tab=='scr')return posScr();return posDueList()}
+
+// 📱 مقاس شاشة الموبايل (عشان الاسكرينات): الموظف يكتب الموديل → المقاس من الصفحة الرسمية للشركة
+// أول مرة الذكاء الاصطناعي بيدوّر في جوجل (ثواني)، وبعد كده الموديل بيظهر فورًا لكل الفروع
+function psKey(q){return String(q||'').toLowerCase().replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/\+/g,' plus ').replace(/[^a-z0-9\u0600-\u06ff]+/g,' ').trim().replace(/\s+/g,' ')}
+async function posScr(){var w=$('#psb');w.innerHTML='<div class="card"><h3 style="margin-top:0">📱 مقاس شاشة الموبايل</h3><p class="hint">اكتب نوع الموبايل (زي: Samsung A55 أو ريدمي نوت 13 برو) وهيطلعلك مقاس الشاشة بالبوصة زي ما الشركة معلناه في موقعها الرسمي.</p><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="psq" placeholder="نوع الموبايل" autocomplete="off" style="flex:1"><button class="btn am" id="psgo">🔍 مقاسه كام؟</button></div><div id="psr" style="margin-top:10px"></div></div><div class="card" id="pstop"></div>';
+ var q=$('#psq');q.focus();q.onkeydown=function(e){if(e.key=='Enter')psFind()};$('#psgo').onclick=function(){psFind()};
+ var t=await sb.from('phone_specs').select('model,inches,official').order('asked',{ascending:false}).limit(24),L=t.data||[],tp=$('#pstop');if(!tp)return;
+ tp.innerHTML=L.length?'<h4 style="margin-top:0">الأكتر سؤالًا</h4><div style="display:flex;flex-wrap:wrap;gap:6px">'+L.map(function(r){return '<button class="btn sm" data-psm="'+esc(r.model)+'">'+esc(r.model)+' · <b>'+r.inches+'″</b></button>'}).join('')+'</div>':'<p class="hint" style="margin:0">أول ما الموظفين يسألوا عن موديلات هتظهر هنا للوصول السريع.</p>';
+ tp.querySelectorAll('[data-psm]').forEach(function(b){b.onclick=function(){$('#psq').value=b.getAttribute('data-psm');psFind()}})}
+function psShow(r){var o=$('#psr');if(!o)return;
+ o.innerHTML='<div class="alert ok" style="text-align:center"><div style="font-size:15px">'+esc(r.model)+'</div><div style="font-size:42px;font-weight:800;line-height:1.2;margin:6px 0">'+r.inches+' <span style="font-size:20px">بوصة</span></div>'+
+  ((r.resolution||r.panel)?'<div class="hint">'+esc([r.resolution,r.panel].filter(Boolean).join(' · '))+'</div>':'')+
+  '<div style="margin-top:6px">'+(r.official?'✅ من الموقع الرسمي للشركة':'⚠️ مش لاقيه في الموقع الرسمي — المصدر موقع مواصفات، اتأكد من العلبة')+(r.source_url?' · <a href="'+esc(r.source_url)+'" target="_blank" rel="noopener">المصدر</a>':'')+'</div></div>'+
+  ((r.options||[]).length?'<p class="hint" style="margin:8px 0 4px">ممكن تقصد موديل تاني؟</p><div style="display:flex;flex-wrap:wrap;gap:6px">'+r.options.map(function(x){return '<button class="btn sm" data-pso="'+esc(x.model)+'">'+esc(x.model)+(x.inches?' · '+x.inches+'″':'')+'</button>'}).join('')+'</div>':'')+
+  '<div class="pay" style="margin-top:6px"><button class="btn sm" id="psre">🔄 دوّر تاني من الموقع</button></div>';
+ o.querySelectorAll('[data-pso]').forEach(function(b){b.onclick=function(){$('#psq').value=b.getAttribute('data-pso');psFind()}});var re=$('#psre');if(re)re.onclick=function(){psFind(true)}}
+async function psFind(fresh){var q=($('#psq')||{}).value||'',k=psKey(q),o=$('#psr');if(k.length<2)return msg('اكتب نوع الموبايل',1);
+ if(!fresh){var h=await sb.from('phone_specs').select('*').eq('key',k).maybeSingle();if(h.data){sb.rpc('phone_spec_hit',{p_key:k});return psShow(h.data)}}
+ o.innerHTML='<p class="hint">⏳ بيدوّر في الموقع الرسمي للشركة… (أول مرة بس بتاخد ثواني)</p>';$('#psgo').disabled=true;
+ var x=await sb.functions.invoke('phone-spec',{body:{q:q,fresh:!!fresh}}),er=await fnErr(x);var g=$('#psgo');if(g)g.disabled=false;o=$('#psr');if(!o)return;
+ if(er||(x.data&&x.data.error)){o.innerHTML='<div class="alert bad">'+esc(er||x.data.error)+'</div>';return}
+ var d=x.data||{};if(d.not_found){o.innerHTML='<div class="alert">مش لاقي الموديل ده. اكتب الاسم زي ما مكتوب على العلبة (الماركة + الموديل).</div>'+((d.options||[]).length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+d.options.map(function(x){return '<button class="btn sm" data-pso="'+esc(x.model)+'">'+esc(x.model)+'</button>'}).join('')+'</div>':'');o.querySelectorAll('[data-pso]').forEach(function(b){b.onclick=function(){$('#psq').value=b.getAttribute('data-pso');psFind()}});return}
+ psShow(d)}
 async function posLoadStock(){var G=POS,r=await Promise.all([sb.from('items').select('*').eq('active',true).order('name').limit(3000),sb.from('stock_qty').select('*').eq('branch_id',G.br).limit(5000),sb.from('stock_units').select('item_id').eq('branch_id',G.br).eq('status','in').limit(20000)]);G.items=r[0].data||[];G.IM={};G.items.forEach(function(i){G.IM[i.id]=i});G.SQ={};(r[1].data||[]).forEach(function(q){G.SQ[q.item_id+'|'+q.pool]=q.qty});(r[2].data||[]).forEach(function(u){var k=u.item_id+'|main';G.SQ[k]=(G.SQ[k]||0)+1})}
 function posPool(){return 'main'}
 async function posSell(){var G=POS;if(!G.items)await posLoadStock();posDraw()}

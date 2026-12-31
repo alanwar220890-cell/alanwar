@@ -1,0 +1,2 @@
+-- phone_specs: مخزن مقاسات شاشات الموبايلات (من الموقع الرسمي) + phone_spec_hit عدّاد
+-- edge function: phone-spec (Gemini + بحث جوجل)
