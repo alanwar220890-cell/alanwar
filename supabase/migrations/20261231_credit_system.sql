@@ -1,0 +1,7 @@
+-- نظام الائتمان الداخلي (اتطبق عن طريق MCP):
+-- credit_policy_core: investigations.iscore/credit_eval/credit_override/override_reason/override_by, contracts.credit_info,
+--   credit_limits, credit_policy_log, credit_policy(), credit_eval_row(), credit_eval(p_inv)
+-- credit_override_limits: perm credit.override, inv_credit_stamp (t_inv_bz_credit), inv_credit_limit (t_inv_e_limit),
+--   contracts_origin يحفظ credit_info، cust_limit/_cust_limit/cust_limit_set/credit_policy_save
+-- credit_dashboard (volatile) + inv_guard يسمح بأعمدة الائتمان الجديدة
+-- doc-ocr kind 'iscore' (v5)
