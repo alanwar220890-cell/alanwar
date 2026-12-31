@@ -1,0 +1,1 @@
+-- frozen_customers(): العملاء المتجمد حسابهم (تجميد يدوي في credit_limits أو تأخير أكتر من freeze_late في سياسة الائتمان)
