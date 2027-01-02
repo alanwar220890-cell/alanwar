@@ -2637,7 +2637,7 @@ async function posScr(){var w=$('#psb');w.innerHTML='<div class="card"><h3 style
 function psShow(r){var o=$('#psr');if(!o)return;
  o.innerHTML='<div class="alert ok" style="text-align:center"><div style="font-size:15px">'+esc(r.model)+'</div><div style="font-size:42px;font-weight:800;line-height:1.2;margin:6px 0">'+r.inches+' <span style="font-size:20px">بوصة</span></div>'+
   ((r.resolution||r.panel)?'<div class="hint">'+esc([r.resolution,r.panel].filter(Boolean).join(' · '))+'</div>':'')+
-  '<div style="margin-top:6px">'+(r.official?'✅ من الموقع الرسمي للشركة':'⚠️ مش لاقيه في الموقع الرسمي — المصدر موقع مواصفات، اتأكد من العلبة')+(r.source_url?' · <a href="'+esc(r.source_url)+'" target="_blank" rel="noopener">المصدر</a>':'')+'</div></div>'+
+  '<div style="margin-top:6px">'+(r.official?'✅ من الموقع الرسمي للشركة':r.fallback?'⚠️ البحث في جوجل مش متاح دلوقتي، فده من معلومات الذكاء الاصطناعي من غير بحث — اتأكد من العلبة أو جرب «دوّر تاني» بعد شوية':'⚠️ مش لاقيه في الموقع الرسمي — المصدر موقع مواصفات، اتأكد من العلبة')+(r.source_url?' · <a href="'+esc(r.source_url)+'" target="_blank" rel="noopener">المصدر</a>':'')+'</div></div>'+
   ((r.options||[]).length?'<p class="hint" style="margin:8px 0 4px">ممكن تقصد موديل تاني؟</p><div style="display:flex;flex-wrap:wrap;gap:6px">'+r.options.map(function(x){return '<button class="btn sm" data-pso="'+esc(x.model)+'">'+esc(x.model)+(x.inches?' · '+x.inches+'″':'')+'</button>'}).join('')+'</div>':'')+
   '<div class="pay" style="margin-top:6px"><button class="btn sm" id="psre">🔄 دوّر تاني من الموقع</button></div>';
  o.querySelectorAll('[data-pso]').forEach(function(b){b.onclick=function(){$('#psq').value=b.getAttribute('data-pso');psFind()}});var re=$('#psre');if(re)re.onclick=function(){psFind(true)}}

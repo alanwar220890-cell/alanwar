@@ -16,14 +16,14 @@ const SYS = `انت مساعد لموظف مبيعات في محل موبايل�
  "options":[{"model":"","inches":0}],"not_found":false}
 لو مش عارف الموديل خالص: {"not_found":true,"options":[{"model":"اقتراح قريب","inches":0}]}`;
 
-async function ask(q: string) {
+async function ask(q: string, search = true, models = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']) {
   const gkey = Deno.env.get('GEMINI_API_KEY'); if (!gkey) throw new Error('مفيش ربط بالذكاء الاصطناعي (GEMINI)');
   const errs: string[] = [];
-  for (const m of ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']) {
+  for (const m of models) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${gkey}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(40000),
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: 'user', parts: [{ text: 'الموديل: ' + q }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0 } }),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: 'user', parts: [{ text: 'الموديل: ' + q }] }], ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: 0 } }),
       });
       if (!r.ok) { errs.push(m + ': ' + r.status); continue; }
       const j = await r.json(); const cand = j.candidates?.[0] || {};
@@ -33,7 +33,7 @@ async function ask(q: string) {
       return { o, src, searched: !!(cand.groundingMetadata?.webSearchQueries || []).length };
     } catch (e) { errs.push(m + ': ' + String(e).slice(0, 80)); }
   }
-  throw new Error('البحث مش متاح دلوقتي، جرب كمان شوية (' + errs.join(' | ') + ')');
+  const er = new Error(errs.every((x) => /: 429$/.test(x)) ? 'الذكاء الاصطناعي واصل للحد المسموح دلوقتي — جرب كمان دقيقة' : 'البحث مش متاح دلوقتي، جرب كمان شوية (' + errs.join(' | ') + ')'); (er as any).quota = errs.every((x) => /: 429$/.test(x)); throw er;
 }
 
 Deno.serve(async (req) => {
@@ -49,16 +49,20 @@ Deno.serve(async (req) => {
     if (key.length < 2) return out(400, { error: 'اكتب اسم الموبايل' });
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     if (!body.fresh) { const { data: hit } = await admin.from('phone_specs').select('*').eq('key', key).maybeSingle(); if (hit) return out(200, { ...hit, cached: true }); }
-    const { o, src, searched } = await ask(q);
+    // لو حصة البحث في جوجل خلصت (429): نجاوب من معلومات الذكاء الاصطناعي من غير بحث، ونوضح إنه مش مؤكد ومبنخزنوش
+    let r0: any, fallback = false;
+    try { r0 = await ask(q); }
+    catch (e) { if (!(e as any).quota) throw e; r0 = await ask(q, false, ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash']); fallback = true; }
+    const { o, src, searched } = r0;
     const inches = Number(o.inches);
     if (o.not_found || !(inches > 3 && inches < 15)) return out(200, { not_found: true, options: (o.options || []).filter((x: any) => x?.model).slice(0, 6) });
     // مصادر البحث الحقيقية (جوجل بيرجع العنوان = اسم الموقع): الرسمي لازم يكون من موقع الشركة فعلًا
     const offSrc = src.find((s: any) => OFFICIAL.test(s.title) || OFFICIAL.test(s.uri));
     const official = !!o.official && !!offSrc && searched;
-    let su = String(o.source_url || ''); if (official && !OFFICIAL.test(su)) su = offSrc.uri; if (!su && src.length) su = src[0].uri;
+    let su = String(o.source_url || ''); if (official && !OFFICIAL.test(su)) su = offSrc.uri; if (!su && src.length) su = src[0].uri; if (fallback) su = '';
     const row = { key, model: String(o.model || q).slice(0, 120), brand: String(o.brand || '').slice(0, 40), inches: Math.round(inches * 100) / 100, resolution: String(o.resolution || '').slice(0, 40), panel: String(o.panel || '').slice(0, 60), source_url: su.slice(0, 500), official, updated_at: new Date().toISOString() };
     // بنخزن بس اللي اتجاب بالبحث فعلًا عشان المخزن يفضل دقيق
     if (searched) await admin.from('phone_specs').upsert(row);
-    return out(200, { ...row, searched, options: (o.options || []).filter((x: any) => x?.model && Number(x.inches) > 0).slice(0, 6) });
+    return out(200, { ...row, searched, fallback, options: (o.options || []).filter((x: any) => x?.model && Number(x.inches) > 0).slice(0, 6) });
   } catch (e) { return out(500, { error: String((e as Error)?.message || e) }); }
 });
