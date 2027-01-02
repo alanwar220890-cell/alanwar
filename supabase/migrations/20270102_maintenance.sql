@@ -1,0 +1,4 @@
+-- وظيفة «موظف صيانة» (user_role maintenance): hr.self, cust.view, maint.view, maint.work, task.view
+-- صلاحيات جديدة: maint.view / maint.work / maint.manage
+-- جدول maint_jobs: طلبات الصيانة بمراحل (new→contacted→interested→booked→received→repairing→ready→delivered→followed | lost) ومتابعات
+-- نصوص رسايل الصيانة في app_settings key=maint_tpl (تعديلها بـ maint.manage)
