@@ -4313,8 +4313,9 @@ async function rcptImg(d,noLogo){var W=720,P=40,sc=2,F='Tahoma, Arial, sans-seri
   if(r.t=='tot'){y+=6;g.lineWidth=3;g.strokeRect(L0,y,R0-L0,60);var sv=y;y+=30;ctr(r.v,30,true);y=sv+72;return}
  });
  try{return await new Promise(function(ok,no){try{cv.toBlob(function(b){b?ok(b):no(new Error('blob'))},'image/png')}catch(e){no(e)}})}catch(e){if(lg&&!noLogo)return rcptImg(d,true);throw e}}
-async function rcptSendImg(d,ph,btn){var b0=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.innerHTML='⏳ بيجهّز الصورة…'}
- try{var blob=await rcptImg(d),fn='إيصال-'+(d.c.code||d.no)+'-'+d.pd+'.png',file=new File([blob],fn,{type:'image/png'}),cap='🧾 إيصال سداد رقم '+d.no+' — '+(d.cu.full_name||'')+' — '+rn((+d.p.amount)+(+d.p.fine||0))+' ج.م';
+// ⚡ الصورة بتتجهز أول ما الإيصال يفتح، فلما الموظف يدوس «ابعت» قايمة المشاركة بتفتح على طول (المتصفح بيرفض المشاركة لو الضغطة اتأخرت)
+async function rcptSendImg(d,ph,btn,pre){var b0=btn&&btn.innerHTML;if(btn&&!pre){btn.disabled=true;btn.innerHTML='⏳ بيجهّز الصورة…'}
+ try{var blob=pre?await pre:await rcptImg(d),fn='إيصال-'+(d.c.code||d.no)+'-'+d.pd+'.png',file=new File([blob],fn,{type:'image/png'}),cap='🧾 إيصال سداد رقم '+d.no+' — '+(d.cu.full_name||'')+' — '+rn((+d.p.amount)+(+d.p.fine||0))+' ج.م';
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:cap});return}catch(e){if(e&&e.name=='AbortError')return}}
   var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);
   msg('الصورة اتحفظت على الجهاز — هيفتحلك شات العميل، اضغط 📎 وابعتها');if(ph)setTimeout(function(){window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(cap),'_blank')},700)
@@ -4323,7 +4324,7 @@ async function rcptShow(o){var d;try{d=await rcptLoad(o)}catch(e){return msg(em(
  var ph=waPhone(d.cu.phone),tx=rcptText(d),m=document.createElement('div');m.className='md';
  m.innerHTML='<div class="card" style="max-width:420px;margin:6vh auto 0"><div class="row"><h2>🧾 إيصال السداد</h2><button class="btn sm" data-x="1">إغلاق</button></div><div style="background:#fff;border:1px solid var(--ln);border-radius:8px;padding:8px;max-height:52vh;overflow:auto">'+rcptHtml(d)+'</div>'+
   '<div class="pay"><button class="btn wa" style="flex:1 1 100%;justify-content:center;font-size:1.05em" data-rimg="1">'+WA_ICO+' ابعت صورة الإيصال للعميل على الواتساب</button></div>'+(ph?'':'<p class="hint neg">رقم العميل ('+esc(d.cu.phone||'مش متسجل')+') مش صحيح — ابعت الصورة واختار شات العميل بنفسك، وعدّل رقمه من ملف العميل.</p>')+'<div class="pay">'+(ph?'<a class="btn" target="_blank" rel="noopener" data-rwa="1" href="https://wa.me/'+ph+'?text='+encodeURIComponent(tx)+'">💬 ابعته كلام بدل الصورة</a>':'')+'<button class="btn am" data-rpw="80">🖨 طباعة (80 مم)</button><button class="btn" data-rpw="58">🖨 طباعة (58 مم)</button></div><p class="hint">«ابعت صورة الإيصال» بتجهّز الإيصال كصورة وتفتح قايمة المشاركة: اختار واتساب وبعدين شات العميل. ولو الموبايل مش بيدعم المشاركة، الصورة بتتحفظ وشات العميل بيتفتح لوحده، ابعتها من 📎.</p></div>';
- document.body.appendChild(m);m.onclick=function(e){var t=e.target.closest&&e.target.closest('a,button');if(e.target==m||(t&&t.getAttribute('data-x')))return m.remove();if(t&&t.getAttribute('data-rpw'))doPrint(rcptHtml(d,+t.getAttribute('data-rpw')));if(t&&t.getAttribute('data-rimg'))rcptSendImg(d,ph,t)}}
+ document.body.appendChild(m);var pre=rcptImg(d);pre.catch(function(){});m.onclick=function(e){var t=e.target.closest&&e.target.closest('a,button');if(e.target==m||(t&&t.getAttribute('data-x')))return m.remove();if(t&&t.getAttribute('data-rpw'))doPrint(rcptHtml(d,+t.getAttribute('data-rpw')));if(t&&t.getAttribute('data-rimg'))rcptSendImg(d,ph,t,pre)}}
 // ===== حذف حساب موظف (للمدير العام، بكلمة السر)
 function udelDlg(id){var u=S.profiles.filter(function(p){return p.id==id})[0];if(!u)return;
  var oth=S.profiles.filter(function(p){return p.id!=id&&p.active&&!p.deleted_at}),m=document.createElement('div');m.className='md';
